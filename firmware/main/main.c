@@ -8,6 +8,7 @@
 #include "board.h"
 #include "buddy_model.h"
 #include "buddy_network.h"
+#include "buddy_demo_feed.h"
 #include "buddy_ui.h"
 #include "buddy_display_power.h"
 #include "buddy_weather.h"
@@ -62,7 +63,8 @@ static void on_state(buddy_connection_state_t state, const char *ssid,
 
 static void on_stats(const buddy_stats_t *stats)
 {
-    /* A stats event is several kilobytes; it stays off the httpd task's stack, the only caller. */
+    /* A stats event is several kilobytes; it stays off the httpd task's stack, the only caller
+     * (the demo feed's task instead, in a --demo-feed build). */
     static ui_event_t event;
     event.kind = EVENT_STATS;
     event.data.stats = *stats;
@@ -151,6 +153,12 @@ void app_main(void)
     board_lvgl_unlock();
 
     const buddy_network_callbacks_t callbacks = {.on_state = on_state, .on_stats = on_stats, .on_confirm = on_confirm};
+#if CLAWPAL_DEMO_FEED
+    /* No Wi-Fi at all: made-up PC data stands in for the companion, and its timestamps set the
+     * clock. Internet time and weather need the network stack, so they stay off too. */
+    err = buddy_demo_feed_start(&callbacks);
+    if (err != ESP_OK) ESP_LOGE(TAG, "Demo feed startup failed: %s", esp_err_to_name(err));
+#else
     err = buddy_network_start(&callbacks);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Network startup failed: %s", esp_err_to_name(err));
@@ -165,6 +173,7 @@ void app_main(void)
         if (weather_error != ESP_OK)
             ESP_LOGW(TAG, "Weather startup failed: %s", esp_err_to_name(weather_error));
     }
+#endif
 
     int64_t last_clock_us = 0;
     int64_t last_log_us = 0;

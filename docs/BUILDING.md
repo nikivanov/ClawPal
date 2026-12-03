@@ -77,7 +77,11 @@ For a display you only ever flash over USB, build without signed updates instead
 `python scripts/build-firmware.py --board <exact-id> --unsigned --flash /dev/ttyACM0`.
 It applies `firmware/unsigned.defaults`, builds in `firmware/build-<id>-unsigned`, and is
 never packaged into `payload/`. Such a display installs Wi-Fi updates without checking a
-signature; flash a signed build over USB to restore update checks.
+signature; flash a signed build over USB to restore update checks. Two more flags apply to
+unsigned builds only: `--waveshare-4.3` for the Waveshare 4.3 without the B, which runs the
+4.3B profile but loses its USB port unless the CH422G's EXIO5 is driven low; and
+`--demo-feed`, which starts no Wi-Fi and drives the display from made-up `pc.stats` frames
+(`firmware/main/network/buddy_demo_frame.c`, checked by `tests/firmware_host`).
 Keep board/layout compatibility and checksums correct. For local packages,
 `ClawPal-Setup.exe --install-bundled-wifi result.json` installs its own bundled
 firmware onto an already-paired compatible display. Do not use the official

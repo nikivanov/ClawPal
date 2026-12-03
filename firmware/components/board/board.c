@@ -30,8 +30,18 @@ static bool initialized;
 #define CH422G_OUTPUT_ADDRESS 0x38
 #define CH422G_BACKLIGHT_BIT (1U << 2)
 
+/* EXIO5 switches GPIO19/20 between the USB port and CAN. The 4.3B keeps USB with it high;
+ * the 4.3 without the B (like the 5" and 7", board_rgb.c) keeps USB with it low, and loses
+ * its USB port about half a second after boot when it is driven high. */
+#define CH422G_USB_SEL_BIT (1U << 5)
+#if CLAWPAL_WAVESHARE_43
+#define CH422G_USB_SEL 0
+#else
+#define CH422G_USB_SEL CH422G_USB_SEL_BIT
+#endif
+
 /* Vendor startup: LCD and touch reset deasserted; unused external IO stable. */
-static uint8_t ch422g_outputs = 0x2E;
+static uint8_t ch422g_outputs = (0x2E & ~CH422G_USB_SEL_BIT) | CH422G_USB_SEL;
 
 static esp_err_t expander_write(uint8_t address, uint8_t value)
 {
@@ -60,7 +70,8 @@ static esp_err_t touch_bus_init(void)
     };
     ESP_RETURN_ON_ERROR(gpio_config(&gpio), TAG, "Touch reset GPIO");
     ESP_RETURN_ON_ERROR(expander_write(CH422G_MODE_ADDRESS, 0x01), TAG, "CH422G output mode");
-    ESP_RETURN_ON_ERROR(expander_write(CH422G_OUTPUT_ADDRESS, 0x2C), TAG, "GT911 reset low");
+    ESP_RETURN_ON_ERROR(expander_write(CH422G_OUTPUT_ADDRESS, (0x2C & ~CH422G_USB_SEL_BIT) | CH422G_USB_SEL),
+                        TAG, "GT911 reset low");
     vTaskDelay(pdMS_TO_TICKS(100));
     ESP_RETURN_ON_ERROR(gpio_set_level(BOARD_TOUCH_INT, 0), TAG, "GT911 I2C address select");
     vTaskDelay(pdMS_TO_TICKS(100));

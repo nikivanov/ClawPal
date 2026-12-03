@@ -10,8 +10,21 @@ add_compile_definitions(CLAWPAL_PROFILE=${CLAWPAL_PROFILE})
 set(SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_LIST_DIR}/boards/${CLAWPAL_BOARD}.defaults")
 # USB-only development builds (scripts/build-firmware.py --unsigned): no signed updates.
 option(CLAWPAL_UNSIGNED "Build without signed app updates" OFF)
+# The Waveshare 4.3 without the B runs the 4.3B profile but needs EXIO5 low to keep USB (board.c).
+option(CLAWPAL_WAVESHARE_43 "Waveshare 4.3 (no B): keep the USB port" OFF)
+if(CLAWPAL_WAVESHARE_43)
+ if(NOT CLAWPAL_BOARD STREQUAL "waveshare-esp32-s3-touch-lcd-4.3b")
+  message(FATAL_ERROR "CLAWPAL_WAVESHARE_43 only applies to the waveshare-esp32-s3-touch-lcd-4.3b profile")
+ endif()
+ add_compile_definitions(CLAWPAL_WAVESHARE_43=1)
+endif()
 if(CLAWPAL_UNSIGNED)
  list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_LIST_DIR}/unsigned.defaults")
+endif()
+# No Wi-Fi: made-up PC data drives the UI until the USB link exists (main/network/buddy_demo_feed.c).
+option(CLAWPAL_DEMO_FEED "Demo feed instead of Wi-Fi and the PC link" OFF)
+if(CLAWPAL_DEMO_FEED)
+ add_compile_definitions(CLAWPAL_DEMO_FEED=1)
 endif()
 
 set(PROJECT_VER "0.16.0")
