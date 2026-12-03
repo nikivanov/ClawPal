@@ -1,0 +1,72 @@
+{
+  "name": "ClawPal (Linux)",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  // Mount the project at the same path as on the host, so Claude Code's per-project
+  // history and memory (keyed by path) are shared between host and container.
+  "workspaceMount": "source=${localWorkspaceFolder},target=${localWorkspaceFolder},type=bind",
+  "workspaceFolder": "${localWorkspaceFolder}",
+
+  "remoteUser": "vscode",
+  "containerUser": "vscode",
+
+  "features": {
+    // Run the existing build/test .ps1 scripts while they are ported to bash/Python.
+    "ghcr.io/devcontainers/features/powershell:1": {}
+  },
+
+  "runArgs": [
+    // USB serial to the display: ttyACM (ESP32-S3 native USB, major 166) and
+    // ttyUSB (USB-UART bridges, major 188). With /dev bind-mounted below,
+    // replugging the board does not require a container restart.
+    "--device-cgroup-rule=c 166:* rmw",
+    "--device-cgroup-rule=c 188:* rmw"
+  ],
+
+  "mounts": [
+    "source=/dev,target=/dev,type=bind",
+    // Host session D-Bus (MPRIS media players) and audio servers (volume mixer).
+    // Only these sockets are shared, not the whole runtime dir (keyring, ssh agent, gpg).
+    "source=${localEnv:XDG_RUNTIME_DIR}/bus,target=/run/user/1000/bus,type=bind",
+    "source=${localEnv:XDG_RUNTIME_DIR}/pulse/native,target=/run/user/1000/pulse/native,type=bind",
+    "source=${localEnv:XDG_RUNTIME_DIR}/pipewire-0,target=/run/user/1000/pipewire-0,type=bind",
+    // Share the host's Claude Code config, login, history and memory with the container.
+    "source=${localEnv:HOME}/.claude,target=/home/vscode/.claude,type=bind,consistency=cached",
+    // Caches that survive container rebuilds.
+    "source=clawpal-nuget,target=/cache/nuget,type=volume",
+    "source=clawpal-ccache,target=/cache/ccache,type=volume"
+  ],
+
+  "containerEnv": {
+    "XDG_RUNTIME_DIR": "/run/user/1000",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+    "PULSE_SERVER": "unix:/run/user/1000/pulse/native",
+    "NUGET_PACKAGES": "/cache/nuget",
+    "CCACHE_DIR": "/cache/ccache",
+    // Lets `dotnet build` compile the existing net8.0-windows projects on Linux (build only, not run).
+    "EnableWindowsTargeting": "true",
+    // Same as CI: build firmware from the vendored components only.
+    "IDF_COMPONENT_MANAGER": "0"
+  },
+
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-dotnettools.csdevkit",
+        "ms-dotnettools.csharp",
+        "ms-python.python",
+        "ms-vscode.cpptools",
+        "espressif.esp-idf-extension",
+        "anthropic.claude-code"
+      ],
+      "settings": {
+        "idf.espIdfPath": "/opt/esp/idf",
+        "idf.toolsPath": "/opt/esp",
+        "terminal.integrated.defaultProfile.linux": "bash"
+      }
+    }
+  }
+}

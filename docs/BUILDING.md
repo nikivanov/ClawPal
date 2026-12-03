@@ -73,6 +73,11 @@ use the ClawPal release key. A fork makes its own key, replaces
 and builds with `CLAWPAL_SIGNING_KEY` set. Displays running that build then
 accept Wi-Fi updates signed with that key only; an official release goes back on
 over USB.
+For a display you only ever flash over USB, build without signed updates instead:
+`python scripts/build-firmware.py --board <exact-id> --unsigned --flash /dev/ttyACM0`.
+It applies `firmware/unsigned.defaults`, builds in `firmware/build-<id>-unsigned`, and is
+never packaged into `payload/`. Such a display installs Wi-Fi updates without checking a
+signature; flash a signed build over USB to restore update checks.
 Keep board/layout compatibility and checksums correct. For local packages,
 `ClawPal-Setup.exe --install-bundled-wifi result.json` installs its own bundled
 firmware onto an already-paired compatible display. Do not use the official

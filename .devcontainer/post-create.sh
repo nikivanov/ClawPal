@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# One-time setup after the container is created, run from the workspace root.
+set -euo pipefail
+
+# ESP-IDF's environment provides the Python that CI uses for every script.
+. /opt/esp/idf/export.sh > /dev/null 2>&1
+
+# Simulator compiler (zig), pinned by hash like CI; Pillow for the asset generators.
+python -m pip install --require-hashes -r tests/simulator/requirements.txt
+python -m pip install pillow
+
+# Restore the cross-platform protocol tests (net8.0) so the C# tooling is ready.
+dotnet restore companion/tests/ClawPal.Protocol.Tests.csproj
+
+echo
+echo "ClawPal dev container ready: dotnet $(dotnet --version), $(idf.py --version 2>/dev/null)"

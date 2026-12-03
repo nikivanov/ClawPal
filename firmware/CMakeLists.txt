@@ -8,6 +8,11 @@ if(CLAWPAL_PROFILE LESS 0)
 endif()
 add_compile_definitions(CLAWPAL_PROFILE=${CLAWPAL_PROFILE})
 set(SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_LIST_DIR}/boards/${CLAWPAL_BOARD}.defaults")
+# USB-only development builds (scripts/build-firmware.py --unsigned): no signed updates.
+option(CLAWPAL_UNSIGNED "Build without signed app updates" OFF)
+if(CLAWPAL_UNSIGNED)
+ list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_LIST_DIR}/unsigned.defaults")
+endif()
 
 set(PROJECT_VER "0.16.0")
 set(EXTRA_COMPONENT_DIRS
