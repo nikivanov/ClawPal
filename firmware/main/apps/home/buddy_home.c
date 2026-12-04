@@ -15,6 +15,7 @@
 #include "buddy_numeral_fonts.h"
 #include "buddy_mascot.h"
 #include "buddy_weather.h"
+#include "buddy_wifi.h"
 #include "esp_heap_caps.h"
 #include "esp_random.h"
 #include <math.h>
@@ -146,6 +147,20 @@ static void draw_wifi(lv_event_t *event)
     lv_draw_arc(ctx, &arc, &centre, 12, 225, 315);
     lv_draw_rect_dsc_t dot; lv_draw_rect_dsc_init(&dot); dot.bg_color = arc.color; dot.radius = LV_RADIUS_CIRCLE;
     lv_area_t point = {centre.x - 2, centre.y - 2, centre.x + 2, centre.y + 2}; lv_draw_rect(ctx, &dot, &point);
+    if (home.wifi_ready) return;
+    /* No Wi-Fi: the same mark struck through, with a gap cut in the arcs on either side of the stroke. */
+    lv_point_t from = {bounds.x1 + 3, bounds.y1 + 4}, to = {bounds.x1 + 33, bounds.y1 + 30};
+    lv_draw_line_dsc_t line; lv_draw_line_dsc_init(&line); line.round_start = line.round_end = 1;
+    line.color = lv_color_hex(HOME_BG); line.width = 7; lv_draw_line(ctx, &line, &from, &to);
+    line.color = arc.color; line.width = 3; lv_draw_line(ctx, &line, &from, &to);
+}
+
+/* In USB-link builds the PC's link says nothing about Wi-Fi, which is the display's own. */
+static bool wifi_now(const buddy_app_env_t *env)
+{
+    if (buddy_wifi_supported()) return buddy_wifi_connected();
+    return env->connection == BUDDY_WIFI_READY || env->connection == BUDDY_PC_CONNECTED ||
+        (env->connection == BUDDY_PC_OFFLINE && env->ip[0]);
 }
 
 /* A Monday-first week justified across the given width: the first name starts on the clock's left
@@ -320,8 +335,7 @@ void buddy_home_refresh(void)
     const buddy_app_env_t *env = buddy_ui_env();
     const bool connected = buddy_ui_pc_fresh();
     const buddy_stats_t *stats = env->have_stats ? env->stats : NULL;
-    const bool wifi = env->connection == BUDDY_WIFI_READY || env->connection == BUDDY_PC_CONNECTED ||
-        (env->connection == BUDDY_PC_OFFLINE && env->ip[0]);
+    const bool wifi = wifi_now(env);
     const char *time = env->time_text, *date = env->date_text;
     home.connected = connected;
     home.codex_working = connected && stats && ((stats->codex.activity.available &&
@@ -442,7 +456,13 @@ static lv_obj_t *create(lv_obj_t *screen) { return buddy_home_create(screen); }
 static void show(bool shown) { kit_visible(home.page, shown); }
 static void settings(const buddy_settings_t *settings, bool enabled) { (void)enabled; buddy_home_apply_settings(settings); buddy_home_refresh(); }
 static void weather_changed(const buddy_weather_t *weather) { (void)weather; buddy_home_refresh(); }
-static void animate(void) { buddy_home_tick(); }
+static void animate(void)
+{
+    buddy_home_tick();
+    /* Wi-Fi comes and goes on its own; nothing else would redraw the mark. */
+    bool wifi = wifi_now(buddy_ui_env());
+    if (home.wifi && home.wifi_ready != wifi) { home.wifi_ready = wifi; lv_obj_invalidate(home.wifi); }
+}
 static const char *status(char *buffer, size_t size, bool home_row) { (void)buffer; (void)size; (void)home_row; return BT(BT_YOUR_APPS_AND_YOUR_CRAB); }
 /* The shell's crab idles on Home; Home's own crab keeps its moods. */
 static buddy_mascot_state_t mascot(void) { return BUDDY_MASCOT_IDLE; }

@@ -54,6 +54,8 @@ def sources():
     files += sorted((FW / "language").glob("*.c"))
     # The Pins scenes check their pictures as POST /pin does.
     files.append(FW / "network" / "buddy_pin_jpeg.c")
+    # The display's Wi-Fi with fictional networks, for the Wi-Fi app and Home's mark.
+    files.append(HERE / "sim_wifi.c")
     files.append(HERE / "sim_main.c")
     # Plugins: the host the display runs, a stand-in for its flash and loader, and the example
     # plugins compiled in (plugin_sources).

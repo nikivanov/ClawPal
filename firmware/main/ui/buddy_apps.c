@@ -8,7 +8,7 @@
 
 extern const buddy_app_def_t buddy_home_app, buddy_monitor_app, buddy_clock_app, buddy_music_app, buddy_timer_app,
     buddy_codex_app, buddy_weather_app, buddy_claude_app, buddy_shortcuts_app, buddy_audio_app, buddy_printer_app,
-    buddy_pins_app;
+    buddy_pins_app, buddy_wifi_app;
 
 static const buddy_app_def_t *const builtin[] = {
     &buddy_home_app,
@@ -23,6 +23,7 @@ static const buddy_app_def_t *const builtin[] = {
     &buddy_audio_app,
     &buddy_printer_app,
     &buddy_pins_app,
+    &buddy_wifi_app,
     /* new-app.py adds apps above this line */
 };
 

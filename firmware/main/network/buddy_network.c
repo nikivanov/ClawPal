@@ -6,6 +6,11 @@
 #include "buddy_app.h"
 #include "buddy_auth.h"
 #include "buddy_usb_link.h"
+#include "buddy_wifi.h"
+
+#ifndef CLAWPAL_USB_LINK
+#define CLAWPAL_USB_LINK 0
+#endif
 #include "esp_app_desc.h"
 #include "board.h"
 #include "buddy_ui.h"
@@ -435,6 +440,29 @@ bool buddy_network_music_control(const char *action, uint32_t value)
     xSemaphoreGive(state_lock);
     return accepted;
 }
+
+#if CLAWPAL_USB_LINK
+/* The PC's only way in is the USB link, which reaches this server over loopback. With the display
+ * on Wi-Fi for the internet, a connection from anywhere else is turned away before it is read. */
+static esp_err_t loopback_only(httpd_handle_t server, int fd)
+{
+    (void)server;
+    struct sockaddr_storage peer;
+    socklen_t size = sizeof(peer);
+    if (getpeername(fd, (struct sockaddr *)&peer, &size) != 0) return ESP_FAIL;
+    if (peer.ss_family == AF_INET)
+        return ((const struct sockaddr_in *)&peer)->sin_addr.s_addr == htonl(INADDR_LOOPBACK) ? ESP_OK : ESP_FAIL;
+#if CONFIG_LWIP_IPV6
+    if (peer.ss_family == AF_INET6) {
+        /* The server listens on IPv6, so the link's IPv4 connections arrive as ::ffff:127.0.0.1. */
+        const uint8_t *a = ((const struct sockaddr_in6 *)&peer)->sin6_addr.s6_addr;
+        static const uint8_t mapped[16] = {0,0,0,0,0,0,0,0,0,0,0xff,0xff,127,0,0,1}, local[16] = {[15] = 1};
+        return memcmp(a, mapped, 16) == 0 || memcmp(a, local, 16) == 0 ? ESP_OK : ESP_FAIL;
+    }
+#endif
+    return ESP_FAIL;
+}
+#endif
 
 static void close_session(httpd_handle_t server, int fd)
 {
@@ -1207,6 +1235,9 @@ static esp_err_t start_monitor_server(void)
     config.max_uri_handlers = 23;
     config.lru_purge_enable = true;
     config.close_fn = close_session;
+#if CLAWPAL_USB_LINK
+    config.open_fn = loopback_only;
+#endif
     config.recv_wait_timeout = 3;
     config.send_wait_timeout = 3;
     ESP_RETURN_ON_ERROR(httpd_start(&monitor_server, &config), TAG, "Monitor HTTP server");
@@ -1271,7 +1302,8 @@ static void discovery_task(void *argument)
         }
         struct sockaddr_in listen_address = {
             .sin_family = AF_INET, .sin_port = htons(DISCOVERY_PORT),
-            .sin_addr.s_addr = htonl(INADDR_ANY),
+            /* Over the USB link discovery arrives on loopback; Wi-Fi is the display's own, not the PC's. */
+            .sin_addr.s_addr = htonl(CLAWPAL_USB_LINK ? INADDR_LOOPBACK : INADDR_ANY),
         };
         if (bind(socket_fd, (struct sockaddr *)&listen_address, sizeof(listen_address)) != 0) {
             close(socket_fd);
@@ -1599,6 +1631,9 @@ esp_err_t buddy_network_start(const buddy_network_callbacks_t *requested_callbac
     ESP_RETURN_ON_ERROR(start_monitor_server(), TAG, "Monitor service");
     ESP_RETURN_ON_ERROR(buddy_usb_link_start(MONITOR_PORT, DISCOVERY_PORT), TAG, "USB link");
     xEventGroupSetBits(events, CONNECTED_BIT);
+    /* Wi-Fi only for the display's own internet (weather, time); the Wi-Fi app sets it up. */
+    esp_err_t wifi_result = buddy_wifi_start();
+    if (wifi_result != ESP_OK) ESP_LOGW(TAG, "Wi-Fi unavailable: %s", esp_err_to_name(wifi_result));
 #else
     station_interface = esp_netif_create_default_wifi_sta();
     esp_netif_t *setup_interface = esp_netif_create_default_wifi_ap();

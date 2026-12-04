@@ -82,9 +82,12 @@ unsigned builds only: `--waveshare-4.3` for the Waveshare 4.3 without the B, whi
 4.3B profile but loses its USB port unless the CH422G's EXIO5 is driven low; and
 `--demo-feed`, which starts no Wi-Fi and drives the display from made-up `pc.stats` frames
 (`firmware/main/network/buddy_demo_frame.c`, checked by `tests/firmware_host`).
-`--usb-link` (which implies `--unsigned`) keeps Wi-Fi off and lets the PC reach the display's own
-HTTP server through its USB port, with the same signed protocol; the console and logs move to the
-UART port. The Linux host in [linux/](../linux/README.md) is the PC side.
+`--usb-link` (which implies `--unsigned`) lets the PC reach the display's own HTTP server through
+its USB port, with the same signed protocol; the console and logs move to the UART port. The
+display's servers then accept only the USB link. Its Wi-Fi is for its own internet (weather and
+time) and is set up on the screen in the Wi-Fi app (`firmware/main/apps/wifi`,
+`firmware/main/network/buddy_wifi.c`); there is no setup hotspot. The Linux host in
+[linux/](../linux/README.md) is the PC side.
 Keep board/layout compatibility and checksums correct. For local packages,
 `ClawPal-Setup.exe --install-bundled-wifi result.json` installs its own bundled
 firmware onto an already-paired compatible display. Do not use the official

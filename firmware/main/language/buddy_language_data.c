@@ -26,6 +26,8 @@ static const char text_0_activity_time_unknown[] = "Activity time unknown";
 static const char text_0_activity_unavailable[] = "Activity unavailable";
 static const char text_0_add_shortcuts_in_clawpal_on_your_pc[] = "Add shortcuts in ClawPal on your PC";
 static const char text_0_am[] = "AM";
+static const char text_0_app_wifi_description[] = "Join a network for weather and time";
+static const char text_0_app_wifi_name[] = "Wi-Fi";
 static const char text_0_applying_your_new_look[] = "Applying your new look…";
 static const char text_0_apps[] = "Apps";
 static const char text_0_asked_label[] = "Asked";
@@ -515,7 +517,39 @@ static const char text_0_welcome_home[] = "Welcome home";
 static const char text_0_wi_fi_change[] = "Wi-Fi change";
 static const char text_0_wi_fi_network[] = "Wi-Fi network";
 static const char text_0_wi_fi_not_configured[] = "Wi-Fi not configured";
+static const char text_0_wifi_address_signal[] = "%s  ·  %s signal";
+static const char text_0_wifi_cancel[] = "Cancel";
+static const char text_0_wifi_choose_network[] = "Choose a network";
+static const char text_0_wifi_connected_to[] = "Connected to %s";
+static const char text_0_wifi_connecting_to[] = "Connecting to %s…";
+static const char text_0_wifi_forget[] = "Forget";
+static const char text_0_wifi_join[] = "Join";
+static const char text_0_wifi_join_failed[] = "Couldn't join %s. Try again.";
+static const char text_0_wifi_join_title[] = "Join %s";
+static const char text_0_wifi_name_rules[] = "Type the network's name.";
+static const char text_0_wifi_network_name[] = "Network name";
+static const char text_0_wifi_networks_nearby[] = "Networks nearby";
+static const char text_0_wifi_no_networks[] = "No networks found";
+static const char text_0_wifi_none_saved[] = "No network yet. Choose one below.";
+static const char text_0_wifi_not_found[] = "%s isn't in range.";
+static const char text_0_wifi_open[] = "Open";
+static const char text_0_wifi_other_network[] = "Other network…";
+static const char text_0_wifi_other_network_detail[] = "A hidden network, by its name";
 static const char text_0_wifi_password[] = "Wi-Fi password";
+static const char text_0_wifi_password_rules[] = "Use 8 to 63 characters, or none for an open network.";
+static const char text_0_wifi_retrying[] = "Can't reach %s yet; trying again";
+static const char text_0_wifi_saved[] = "Saved";
+static const char text_0_wifi_scan_again[] = "Scan again";
+static const char text_0_wifi_scan_failed[] = "Couldn't look for networks. Try again.";
+static const char text_0_wifi_scanning[] = "Looking for networks…";
+static const char text_0_wifi_secured[] = "Secured";
+static const char text_0_wifi_signal_good[] = "Good";
+static const char text_0_wifi_signal_strong[] = "Strong";
+static const char text_0_wifi_signal_weak[] = "Weak";
+static const char text_0_wifi_status_connected[] = "Connected";
+static const char text_0_wifi_status_connecting[] = "Connecting…";
+static const char text_0_wifi_status_not_set_up[] = "Not set up";
+static const char text_0_wifi_wrong_password[] = "Wrong password. Try again.";
 static const char text_0_will_retry_over_wi_fi[] = "Will retry over Wi-Fi";
 static const char text_0_wind[] = "Wind";
 static const char text_0_working_my_little_claws_off[] = "working my little claws off";
@@ -557,6 +591,8 @@ static const char text_1_activity_time_unknown[] = "Czas aktywności nieznany";
 static const char text_1_activity_unavailable[] = "Aktywność niedostępna";
 static const char text_1_add_shortcuts_in_clawpal_on_your_pc[] = "Dodaj skróty w ClawPal na PC";
 static const char text_1_am[] = "AM";
+static const char text_1_app_wifi_description[] = "Sieć dla pogody i czasu";
+static const char text_1_app_wifi_name[] = "Wi-Fi";
 static const char text_1_applying_your_new_look[] = "Wprowadzam nowy wygląd…";
 static const char text_1_apps[] = "Apki";
 static const char text_1_asked_label[] = "Zapytano";
@@ -1046,7 +1082,39 @@ static const char text_1_welcome_home[] = "Witaj w domu";
 static const char text_1_wi_fi_change[] = "Zmiana sieci Wi-Fi";
 static const char text_1_wi_fi_network[] = "Sieć Wi-Fi";
 static const char text_1_wi_fi_not_configured[] = "Wi-Fi nieskonfigurowane";
+static const char text_1_wifi_address_signal[] = "%s  ·  sygnał: %s";
+static const char text_1_wifi_cancel[] = "Anuluj";
+static const char text_1_wifi_choose_network[] = "Wybierz sieć";
+static const char text_1_wifi_connected_to[] = "Połączono z %s";
+static const char text_1_wifi_connecting_to[] = "Łączenie z %s…";
+static const char text_1_wifi_forget[] = "Zapomnij";
+static const char text_1_wifi_join[] = "Połącz";
+static const char text_1_wifi_join_failed[] = "Nie udało się połączyć z %s. Spróbuj ponownie.";
+static const char text_1_wifi_join_title[] = "Połącz z %s";
+static const char text_1_wifi_name_rules[] = "Wpisz nazwę sieci.";
+static const char text_1_wifi_network_name[] = "Nazwa sieci";
+static const char text_1_wifi_networks_nearby[] = "Sieci w pobliżu";
+static const char text_1_wifi_no_networks[] = "Nie znaleziono sieci";
+static const char text_1_wifi_none_saved[] = "Brak sieci. Wybierz jedną poniżej.";
+static const char text_1_wifi_not_found[] = "Sieć %s jest poza zasięgiem.";
+static const char text_1_wifi_open[] = "Otwarta";
+static const char text_1_wifi_other_network[] = "Inna sieć…";
+static const char text_1_wifi_other_network_detail[] = "Ukryta sieć, po nazwie";
 static const char text_1_wifi_password[] = "Hasło Wi-Fi";
+static const char text_1_wifi_password_rules[] = "Użyj od 8 do 63 znaków lub żadnego dla sieci otwartej.";
+static const char text_1_wifi_retrying[] = "Brak połączenia z %s, ponawiam próbę";
+static const char text_1_wifi_saved[] = "Zapisana";
+static const char text_1_wifi_scan_again[] = "Szukaj ponownie";
+static const char text_1_wifi_scan_failed[] = "Nie udało się wyszukać sieci. Spróbuj ponownie.";
+static const char text_1_wifi_scanning[] = "Szukam sieci…";
+static const char text_1_wifi_secured[] = "Zabezpieczona";
+static const char text_1_wifi_signal_good[] = "dobry";
+static const char text_1_wifi_signal_strong[] = "silny";
+static const char text_1_wifi_signal_weak[] = "słaby";
+static const char text_1_wifi_status_connected[] = "Połączono";
+static const char text_1_wifi_status_connecting[] = "Łączenie…";
+static const char text_1_wifi_status_not_set_up[] = "Nie skonfigurowano";
+static const char text_1_wifi_wrong_password[] = "Nieprawidłowe hasło. Spróbuj ponownie.";
 static const char text_1_will_retry_over_wi_fi[] = "Ponowię przez Wi-Fi";
 static const char text_1_wind[] = "Wiatr";
 static const char text_1_working_my_little_claws_off[] = "pracuję szczypcami ile sił";
@@ -1090,6 +1158,8 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_activity_unavailable,
         text_0_add_shortcuts_in_clawpal_on_your_pc,
         text_0_am,
+        text_0_app_wifi_description,
+        text_0_app_wifi_name,
         text_0_applying_your_new_look,
         text_0_apps,
         text_0_asked_label,
@@ -1579,7 +1649,39 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_wi_fi_change,
         text_0_wi_fi_network,
         text_0_wi_fi_not_configured,
+        text_0_wifi_address_signal,
+        text_0_wifi_cancel,
+        text_0_wifi_choose_network,
+        text_0_wifi_connected_to,
+        text_0_wifi_connecting_to,
+        text_0_wifi_forget,
+        text_0_wifi_join,
+        text_0_wifi_join_failed,
+        text_0_wifi_join_title,
+        text_0_wifi_name_rules,
+        text_0_wifi_network_name,
+        text_0_wifi_networks_nearby,
+        text_0_wifi_no_networks,
+        text_0_wifi_none_saved,
+        text_0_wifi_not_found,
+        text_0_wifi_open,
+        text_0_wifi_other_network,
+        text_0_wifi_other_network_detail,
         text_0_wifi_password,
+        text_0_wifi_password_rules,
+        text_0_wifi_retrying,
+        text_0_wifi_saved,
+        text_0_wifi_scan_again,
+        text_0_wifi_scan_failed,
+        text_0_wifi_scanning,
+        text_0_wifi_secured,
+        text_0_wifi_signal_good,
+        text_0_wifi_signal_strong,
+        text_0_wifi_signal_weak,
+        text_0_wifi_status_connected,
+        text_0_wifi_status_connecting,
+        text_0_wifi_status_not_set_up,
+        text_0_wifi_wrong_password,
         text_0_will_retry_over_wi_fi,
         text_0_wind,
         text_0_working_my_little_claws_off,
@@ -1623,6 +1725,8 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_activity_unavailable,
         text_1_add_shortcuts_in_clawpal_on_your_pc,
         text_1_am,
+        text_1_app_wifi_description,
+        text_1_app_wifi_name,
         text_1_applying_your_new_look,
         text_1_apps,
         text_1_asked_label,
@@ -2112,7 +2216,39 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_wi_fi_change,
         text_1_wi_fi_network,
         text_1_wi_fi_not_configured,
+        text_1_wifi_address_signal,
+        text_1_wifi_cancel,
+        text_1_wifi_choose_network,
+        text_1_wifi_connected_to,
+        text_1_wifi_connecting_to,
+        text_1_wifi_forget,
+        text_1_wifi_join,
+        text_1_wifi_join_failed,
+        text_1_wifi_join_title,
+        text_1_wifi_name_rules,
+        text_1_wifi_network_name,
+        text_1_wifi_networks_nearby,
+        text_1_wifi_no_networks,
+        text_1_wifi_none_saved,
+        text_1_wifi_not_found,
+        text_1_wifi_open,
+        text_1_wifi_other_network,
+        text_1_wifi_other_network_detail,
         text_1_wifi_password,
+        text_1_wifi_password_rules,
+        text_1_wifi_retrying,
+        text_1_wifi_saved,
+        text_1_wifi_scan_again,
+        text_1_wifi_scan_failed,
+        text_1_wifi_scanning,
+        text_1_wifi_secured,
+        text_1_wifi_signal_good,
+        text_1_wifi_signal_strong,
+        text_1_wifi_signal_weak,
+        text_1_wifi_status_connected,
+        text_1_wifi_status_connecting,
+        text_1_wifi_status_not_set_up,
+        text_1_wifi_wrong_password,
         text_1_will_retry_over_wi_fi,
         text_1_wind,
         text_1_working_my_little_claws_off,

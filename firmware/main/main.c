@@ -172,8 +172,8 @@ void app_main(void)
     esp_sntp_setservername(0, "pool.ntp.org");
     esp_sntp_setservername(1, "time.cloudflare.com");
     esp_sntp_init();
-    /* Over the USB link there is no internet yet; the PC's timestamps set the clock. */
-    if (err == ESP_OK && !CLAWPAL_USB_LINK) {
+    /* Over the USB link the display's own Wi-Fi (the Wi-Fi app) brings time and weather. */
+    if (err == ESP_OK) {
         esp_err_t weather_error = buddy_weather_start();
         if (weather_error != ESP_OK)
             ESP_LOGW(TAG, "Weather startup failed: %s", esp_err_to_name(weather_error));
