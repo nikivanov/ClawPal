@@ -1,6 +1,7 @@
 """Feeds the display over USB: discovery, the signed /monitor WebSocket and one pc.stats a second.
 
-Modelled on companion/Connection.cs RunAsync, PC Monitor only for now:
+Modelled on companion/Connection.cs RunAsync, PC Monitor only for now. The display's clock also follows
+this PC: its time zone and 12/24-hour setting are written through the signed /settings endpoint.
     python -m clawpal_linux [--port /dev/ttyACM0] [--config ~/.config/clawpal/linux.json] [-v]
 """
 from __future__ import annotations
@@ -17,6 +18,8 @@ from websockets.exceptions import WebSocketException
 
 from . import config as host_config
 from .auth import DeviceAuth
+from .clock import host_clock
+from .display_http import get_settings, save_settings
 from .metrics import Metrics
 from .protocol import (DISCOVERY_PORT, MONITOR_PORT, Endpoint, discovery_request, encode_stats, new_nonce,
                        parse_acknowledgement, validate_hello)
@@ -42,9 +45,30 @@ async def discover(link: UsbLink, token: str) -> Endpoint:
     raise ConnectionError("the display didn't answer discovery")
 
 
+async def sync_clock(link: UsbLink, auth: DeviceAuth, wanted: dict[str, object]) -> bool:
+    """Give the display this PC's time zone and 12/24-hour time; True once it has them."""
+    if not wanted:
+        log.info("This PC's time zone and time format are unknown; the display's clock is left as it is")
+        return True
+    try:
+        settings = await get_settings(link, auth)
+        changes = {key: value for key, value in wanted.items() if settings.get(key) != value}
+        if changes:
+            await save_settings(link, auth, settings | changes)
+            log.info("Display clock set to match this PC: %s",
+                     ", ".join(f"{key} {settings.get(key)!r} -> {value!r}" for key, value in changes.items()))
+        return True
+    except (OSError, ConnectionError, ValueError, asyncio.TimeoutError) as error:
+        log.warning("Couldn't set the display's clock: %s", error)
+        return False
+
+
 async def monitor_session(link: UsbLink, token: str, metrics: Metrics) -> None:
     endpoint = await discover(link, token)
     auth = DeviceAuth(token, endpoint.challenge)
+    # Before the WebSocket, so its requests' counters stay in order; then once a minute if the PC changes.
+    clock = host_clock()
+    synced = clock if await sync_clock(link, auth, clock) else None
     sock = await link.open_channel(MONITOR_PORT)
     headers = {"Authorization": auth.authorization("GET", "/monitor")}
     # The display's HTTP server answers WebSocket pings, like the companion's 5-second keepalive.
@@ -72,6 +96,8 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics) -> None:
                 await socket.send(encode_stats(metrics.sample(sequence)))
                 if sequence % 60 == 0:
                     log.info("Sent %d frames, display acknowledged up to %d", sequence, acknowledged)
+                    if (clock := host_clock()) != synced and await sync_clock(link, auth, clock):
+                        synced = clock
                 if time.monotonic() - last_response > RESPONSE_TIMEOUT_S:
                     raise ConnectionError("the display stopped acknowledging frames")
                 await asyncio.sleep(max(0.0, 1.0 - (time.monotonic() - started)))

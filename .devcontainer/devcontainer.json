@@ -43,7 +43,9 @@
     "source=clawpal-nuget,target=/cache/nuget,type=volume",
     "source=clawpal-ccache,target=/cache/ccache,type=volume",
     // The Linux host's pairing token (scripts/write-display-settings.py), kept across rebuilds.
-    "source=clawpal-config,target=/home/vscode/.config/clawpal,type=volume"
+    "source=clawpal-config,target=/home/vscode/.config/clawpal,type=volume",
+    // The PC's time zone; the Linux host gives it to the display's clock.
+    "source=/etc/localtime,target=/etc/localtime,type=bind,readonly"
   ],
 
   "containerEnv": {
@@ -52,6 +54,9 @@
     "PULSE_SERVER": "unix:/run/user/1000/pulse/native",
     "NUGET_PACKAGES": "/cache/nuget",
     "CCACHE_DIR": "/cache/ccache",
+    // The PC's locale, for its 12/24-hour time format (post-create.sh generates it in the container).
+    "LANG": "${localEnv:LANG}",
+    "LC_TIME": "${localEnv:LC_TIME}",
     // NVML (libnvidia-ml) for the GPU readings; utility is enough, no CUDA.
     "NVIDIA_DRIVER_CAPABILITIES": "utility",
     // Lets `dotnet build` compile the existing net8.0-windows projects on Linux (build only, not run).

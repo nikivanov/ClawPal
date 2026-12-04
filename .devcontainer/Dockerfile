@@ -19,7 +19,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libpulse0 pulseaudio-utils \
         lm-sensors \
         usbutils picocom \
-    && rm -rf /var/lib/apt/lists/*
+        locales \
+    && rm -rf /var/lib/apt/lists/* \
+    # devcontainer.json mounts the host's /etc/localtime here, so the container keeps the PC's time zone.
+    && rm -f /etc/localtime && touch /etc/localtime
 
 # .NET SDK at the exact pinned version (distro packages only ship the 8.0.1xx band).
 RUN curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \

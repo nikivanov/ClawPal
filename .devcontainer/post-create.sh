@@ -9,6 +9,12 @@ set -euo pipefail
 python -m pip install --require-hashes -r tests/simulator/requirements.txt
 python -m pip install pillow
 
+# The PC's locale (LANG and LC_TIME, passed in by devcontainer.json), so the Linux host process can
+# read its 12/24-hour time format. C and POSIX need nothing.
+for name in "${LANG:-}" "${LC_TIME:-}"; do
+    case "$name" in ""|C|C.*|POSIX) ;; *) sudo locale-gen "$name" > /dev/null ;; esac
+done
+
 # The Linux host process (linux/) in its own virtual environment, on the system Python.
 /usr/bin/python3 -m venv linux/.venv
 linux/.venv/bin/pip install --quiet --upgrade pip

@@ -4,7 +4,9 @@ Feeds the display over its USB port instead of Wi-Fi. USB is only a transport: t
 same HTTP server, signed requests and `pc.stats` WebSocket as with the Windows companion, and this
 process reaches them through a small multiplexing tunnel (`clawpal_linux/usb_link.py` here,
 `firmware/main/network/buddy_usb_link.c` on the display). So far it sends PC Monitor readings
-(CPU, GPU, memory and network).
+(CPU, GPU, memory and network), and keeps the display's clock in this PC's time zone and 12/24-hour
+format (`clawpal_linux/clock.py`, from `/etc/localtime` or `$TZ`, and the `LC_TIME`/`LANG` locale),
+checked on connecting and once a minute after that.
 
 ## Setup
 
