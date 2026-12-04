@@ -48,6 +48,9 @@ RUN if id -u ubuntu >/dev/null 2>&1; then userdel -r ubuntu; fi \
     # Pre-create cache dirs so the named volumes mounted there are owned by the dev user.
     && mkdir -p /cache/nuget /cache/ccache \
     && chown -R "${USERNAME}:${USERNAME}" /cache \
+    # The host process's config volume, so it belongs to the dev user too.
+    && mkdir -p "/home/${USERNAME}/.config/clawpal" \
+    && chown -R "${USERNAME}:${USERNAME}" "/home/${USERNAME}/.config" \
     # Interactive shells get the ESP-IDF environment (idf.py, toolchain, its Python).
     && echo '. /opt/esp/idf/export.sh > /dev/null 2>&1' >> "/home/${USERNAME}/.bashrc"
 

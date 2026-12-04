@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clawpal-linux"
+version = "0.1.0"
+description = "ClawPal's Linux host: feeds the display over its USB port"
+license = { text = "GPL-3.0-only" }
+requires-python = ">=3.10"
+dependencies = [
+    "pyserial>=3.5",
+    "websockets>=13",
+    "psutil>=5.9",
+    "nvidia-ml-py>=12",
+]
+
+[project.scripts]
+clawpal-linux = "clawpal_linux.__main__:main"
+
+[tool.setuptools]
+packages = ["clawpal_linux"]

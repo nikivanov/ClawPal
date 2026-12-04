@@ -5,6 +5,7 @@
 #include "buddy_telemetry_parse.h"
 #include "buddy_app.h"
 #include "buddy_auth.h"
+#include "buddy_usb_link.h"
 #include "esp_app_desc.h"
 #include "board.h"
 #include "buddy_ui.h"
@@ -96,7 +97,9 @@ static const char *TAG = "buddy_net";
 static buddy_network_callbacks_t callbacks;
 static EventGroupHandle_t events;
 static SemaphoreHandle_t state_lock;
+#if !CLAWPAL_USB_LINK
 static esp_netif_t *station_interface;
+#endif
 static httpd_handle_t monitor_server;
 static httpd_handle_t setup_server;
 static char station_ssid[33];
@@ -1484,6 +1487,7 @@ static esp_err_t start_provisioning(void)
     return ESP_OK;
 }
 
+#if !CLAWPAL_USB_LINK
 static void wifi_event(void *argument, esp_event_base_t base, int32_t id, void *data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
@@ -1498,13 +1502,16 @@ static void wifi_event(void *argument, esp_event_base_t base, int32_t id, void *
         xEventGroupSetBits(events, CONNECTED_BIT);
     }
 }
+#endif
 
 static void connection_task(void *argument)
 {
     bool was_connected = false;
     int64_t last_connect_attempt = esp_timer_get_time();
     disconnected_since_us = last_connect_attempt;
+#if !CLAWPAL_USB_LINK
     publish_state(BUDDY_WIFI_CONNECTING, BT(BT_CONNECTING_TO_WI_FI));
+#endif
     while (true) {
         EventBits_t bits = xEventGroupGetBits(events);
         int64_t now = esp_timer_get_time();
@@ -1533,7 +1540,11 @@ static void connection_task(void *argument)
             if (stale_fd >= 0) httpd_sess_trigger_close(monitor_server, stale_fd);
             buddy_connection_state_t state = online ? BUDDY_PC_CONNECTED : BUDDY_PC_OFFLINE;
             if (!was_connected || published_state != state) {
+                #if CLAWPAL_USB_LINK
+                publish_state(state, online ? BT(BT_LIVE_OVER_USB) : BT(BT_WAITING_FOR_YOUR_PC));
+#else
                 publish_state(state, online ? BT(BT_LIVE_OVER_WI_FI) : BT(BT_WAITING_FOR_YOUR_PC));
+#endif
             }
         } else {
             if (was_connected) {
@@ -1582,6 +1593,13 @@ esp_err_t buddy_network_start(const buddy_network_callbacks_t *requested_callbac
     ESP_RETURN_ON_ERROR(esp_netif_init(), TAG, "Network stack");
     esp_err_t result = esp_event_loop_create_default();
     if (result != ESP_OK && result != ESP_ERR_INVALID_STATE) return result;
+#if CLAWPAL_USB_LINK
+    /* The PC reaches this server through the USB port (buddy_usb_link.h), never over Wi-Fi, which
+     * stays off. The link counts as the connected network for everything that waits for one. */
+    ESP_RETURN_ON_ERROR(start_monitor_server(), TAG, "Monitor service");
+    ESP_RETURN_ON_ERROR(buddy_usb_link_start(MONITOR_PORT, DISCOVERY_PORT), TAG, "USB link");
+    xEventGroupSetBits(events, CONNECTED_BIT);
+#else
     station_interface = esp_netif_create_default_wifi_sta();
     esp_netif_t *setup_interface = esp_netif_create_default_wifi_ap();
     if (!station_interface || !setup_interface) return ESP_ERR_NO_MEM;
@@ -1606,12 +1624,17 @@ esp_err_t buddy_network_start(const buddy_network_callbacks_t *requested_callbac
     ESP_RETURN_ON_ERROR(start_monitor_server(), TAG, "Monitor service");
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "Wi-Fi start");
     ESP_RETURN_ON_ERROR(esp_wifi_set_ps(WIFI_PS_NONE), TAG, "Wi-Fi performance mode");
+#endif
     if (xTaskCreate(discovery_task, "buddy_discovery", 4096, NULL, 3, NULL) != pdPASS ||
         xTaskCreate(connection_task, "buddy_connection", 5120, NULL, 3, NULL) != pdPASS ||
         xTaskCreate(music_control_task, "buddy_music_tx", 3072, NULL, 3, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
+#if CLAWPAL_USB_LINK
+    ESP_LOGI(TAG, "USB monitor and authenticated discovery ready");
+#else
     ESP_LOGI(TAG, "LAN monitor and authenticated discovery ready");
+#endif
     return ESP_OK;
 }
 

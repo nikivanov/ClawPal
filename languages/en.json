@@ -1178,6 +1178,7 @@
     "join_s_password_s_open_http_192_168_4": "Join %s\nPassword: %s\nOpen http://192.168.4.1",
     "connecting_to_wi_fi": "Connecting to Wi-Fi",
     "live_over_wi_fi": "Live over Wi-Fi",
+    "live_over_usb": "Live over USB",
     "reconnecting_to_wi_fi": "Reconnecting to Wi-Fi",
     "date_format": "%s, %02d %s",
     "day_month": "%d %s",

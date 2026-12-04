@@ -165,6 +165,7 @@ static const char text_0_let_s_connect_your_buddy[] = "Let's connect your Buddy.
 static const char text_0_limit_reached[] = "Limit reached";
 static const char text_0_limits_from_your_pc[] = "Limits from your PC";
 static const char text_0_limits_unavailable[] = "Limits unavailable";
+static const char text_0_live_over_usb[] = "Live over USB";
 static const char text_0_live_over_wi_fi[] = "Live over Wi-Fi";
 static const char text_0_live_pc_readings[] = "Live PC readings";
 static const char text_0_load[] = "% load";
@@ -695,6 +696,7 @@ static const char text_1_let_s_connect_your_buddy[] = "Połączmy Twojego Buddy.
 static const char text_1_limit_reached[] = "Limit wyczerpany";
 static const char text_1_limits_from_your_pc[] = "Limity z Twojego PC";
 static const char text_1_limits_unavailable[] = "Limity niedostępne";
+static const char text_1_live_over_usb[] = "Na żywo przez USB";
 static const char text_1_live_over_wi_fi[] = "Na żywo przez Wi-Fi";
 static const char text_1_live_pc_readings[] = "Bieżące odczyty PC";
 static const char text_1_load[] = "% użycia";
@@ -1227,6 +1229,7 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_limit_reached,
         text_0_limits_from_your_pc,
         text_0_limits_unavailable,
+        text_0_live_over_usb,
         text_0_live_over_wi_fi,
         text_0_live_pc_readings,
         text_0_load,
@@ -1759,6 +1762,7 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_limit_reached,
         text_1_limits_from_your_pc,
         text_1_limits_unavailable,
+        text_1_live_over_usb,
         text_1_live_over_wi_fi,
         text_1_live_pc_readings,
         text_1_load,

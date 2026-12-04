@@ -72,3 +72,8 @@ companion/tests/validation-*.txt
 # Local promotional projects are not part of the app repository
 /promo-2d/
 /promo-video/
+
+# Linux host process (linux/): its virtual environment and Python build output
+linux/.venv/
+linux/*.egg-info/
+__pycache__/

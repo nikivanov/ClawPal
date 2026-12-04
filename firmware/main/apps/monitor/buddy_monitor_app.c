@@ -5,7 +5,6 @@
 #include "buddy_theme.h"
 #include "buddy_language_fonts.h"
 #include "buddy_ui_motion.h"
-#include "buddy_monitor_scene.h"
 #include "buddy_monitor_app.h"
 #include "board.h"
 #include <math.h>
@@ -21,8 +20,8 @@
 #define C_WARNING  BUDDY_COLOR_WARNING
 #define HISTORY_POINTS 60
 
-/* A tappable CPU or GPU card: load, temperature and model name. The pixel PC beside the cards
- * shows them at work; a compact card writes the load as a percentage and leaves out the rest. */
+/* A tappable CPU or GPU card: load, temperature and model name. A compact card writes the load as
+ * a percentage and leaves out the rest. */
 typedef struct {
     lv_obj_t *button;
     lv_obj_t *name;
@@ -308,13 +307,11 @@ static lv_obj_t *create(lv_obj_t *screen)
     kit_rule(mo.monitor_header, 28, 84, 744, 1);
 
     mo.overview = kit_box(screen, 28, 96, 744, 340);
-    /* The pixel PC stands on the page in the top row's first slot, the CPU and GPU cards after it. */
-    buddy_monitor_scene_create(mo.overview);
-    buddy_monitor_scene_place(2, 2, 4);
+    /* The CPU and GPU cards share the top row. */
     create_channel(&mo.cpu, BT(BT_CPU), false);
     create_channel(&mo.gpu, BT(BT_GPU), true);
-    channel_layout(&mo.cpu, 160, 0, 286, 148, &buddy_language_font_32);
-    channel_layout(&mo.gpu, 458, 0, 286, 148, &buddy_language_font_32);
+    channel_layout(&mo.cpu, 0, 0, 366, 148, &buddy_language_font_32);
+    channel_layout(&mo.gpu, 378, 0, 366, 148, &buddy_language_font_32);
     const char *tile_names[] = { BT(BT_MEMORY), BT(BT_GPU_MEMORY), BT(BT_NETWORK) };
     for (unsigned i = 0; i < 3; ++i) {
         mo.tiles[i] = kit_surface_card(mo.overview, 14);
@@ -378,17 +375,16 @@ static lv_obj_t *create(lv_obj_t *screen)
 }
 
 #if BOARD_DISPLAY_WIDTH < 800
-/* PC Monitor: title and connection on one line, then one view each: the pixel PC beside short CPU
- * and GPU cards, both memories, network and the history chart. */
+/* PC Monitor: title and connection on one line, then one view each: short CPU and GPU cards, both
+ * memories, network and the history chart. */
 static void tiny_monitor(void){
     int w=BOARD_DISPLAY_WIDTH,body=BOARD_DISPLAY_HEIGHT-44,W=w-24,top=36,view=body-top,card=view-10;
     kit_visible(mo.mascot,false);kit_small_text(mo.monitor_title,12,8,w-160,22,&buddy_language_font_16);
     kit_small_text(mo.status,w-148,10,136,20,&buddy_language_font_14);lv_obj_set_style_text_align(mo.status,LV_TEXT_ALIGN_RIGHT,0);
     kit_place(mo.overview,12,top,W,view);kit_scrollable(mo.overview);lv_obj_set_style_pad_bottom(mo.overview,10,0);
-    int art=BUDDY_MONITOR_SCENE_CELLS*2,cards_x=art+12,half=(card-8)/2;
-    buddy_monitor_scene_place(0,(card-art)/2,2);
-    channel_layout(&mo.cpu,cards_x,0,W-cards_x,half,&buddy_language_font_24);
-    channel_layout(&mo.gpu,cards_x,half+8,W-cards_x,half,&buddy_language_font_24);
+    int half=(card-8)/2;
+    channel_layout(&mo.cpu,0,0,W,half,&buddy_language_font_24);
+    channel_layout(&mo.gpu,0,half+8,W,half,&buddy_language_font_24);
     int tile=(card-8)/2;
     tile_layout(0,0,view,W,tile);tile_layout(1,0,view+tile+8,W,tile);
     for(int i=0;i<2;++i){lv_obj_t *value=i?mo.vram:mo.memory,*bar=i?mo.vram_bar:mo.memory_bar;
@@ -416,11 +412,10 @@ static void layout(void)
     if(tiny)tiny_monitor();
     else{
         kit_place(mo.overview,12,56,w-24,body-56);kit_scrollable(mo.overview);
-        // The pixel PC stands beside the stacked CPU and GPU cards; memory tiles pair up below.
-        int W=w-24,ch=120,tile=96,art=BUDDY_MONITOR_SCENE_CELLS*3,cards_x=art+12;
-        buddy_monitor_scene_place(0,(2*ch+10-art)/2,3);
-        channel_layout(&mo.cpu,cards_x,0,W-cards_x,ch,&buddy_language_font_24);
-        channel_layout(&mo.gpu,cards_x,ch+10,W-cards_x,ch,&buddy_language_font_24);
+        // The CPU and GPU cards stack; memory tiles pair up below.
+        int W=w-24,ch=120,tile=96;
+        channel_layout(&mo.cpu,0,0,W,ch,&buddy_language_font_24);
+        channel_layout(&mo.gpu,0,ch+10,W,ch,&buddy_language_font_24);
         int ty=2*ch+20;
         tile_layout(0,0,ty,(W-10)/2,tile);tile_layout(1,(W-10)/2+10,ty,(W-10)/2,tile);tile_layout(2,0,ty+tile+10,W,tile);ty+=2*(tile+10);
         chart_layout(0,ty,W,110);
@@ -578,7 +573,6 @@ static void refresh(void)
         mo.gpu.temperature, mo.memory, mo.vram, mo.rx, mo.tx};
     for (unsigned i = 0; i < sizeof(values) / sizeof(values[0]); ++i)
         lv_obj_set_style_text_color(values[i], kit_color(value_ink), 0);
-    buddy_monitor_scene_update(NULL, connected);
 }
 
 static void connection(buddy_connection_state_t state)
@@ -589,12 +583,10 @@ static void connection(buddy_connection_state_t state)
 
 static void update(const buddy_stats_t *stats)
 {
-    const buddy_app_env_t *env = buddy_ui_env();
     mo.fresh_sample = true;
     lv_label_set_text(mo.host, stats->hostname[0] ? stats->hostname : BT(BT_PAIRED_PC));
     channel_reading(&mo.cpu, stats->cpu_usage, stats->cpu_temperature, stats->cpu_name);
     channel_reading(&mo.gpu, stats->gpu_usage, stats->gpu_temperature, stats->gpu_name);
-    buddy_monitor_scene_update(stats, env->connection == BUDDY_PC_CONNECTED);
     memory_reading(mo.memory, stats->memory_used_mb, stats->memory_total_mb);
     memory_reading(mo.vram, stats->vram_used_mb, stats->vram_total_mb);
     char buf[64];

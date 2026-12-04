@@ -9,6 +9,10 @@
 #include "buddy_model.h"
 #include "buddy_network.h"
 #include "buddy_demo_feed.h"
+
+#ifndef CLAWPAL_USB_LINK
+#define CLAWPAL_USB_LINK 0
+#endif
 #include "buddy_ui.h"
 #include "buddy_display_power.h"
 #include "buddy_weather.h"
@@ -168,7 +172,8 @@ void app_main(void)
     esp_sntp_setservername(0, "pool.ntp.org");
     esp_sntp_setservername(1, "time.cloudflare.com");
     esp_sntp_init();
-    if (err == ESP_OK) {
+    /* Over the USB link there is no internet yet; the PC's timestamps set the clock. */
+    if (err == ESP_OK && !CLAWPAL_USB_LINK) {
         esp_err_t weather_error = buddy_weather_start();
         if (weather_error != ESP_OK)
             ESP_LOGW(TAG, "Weather startup failed: %s", esp_err_to_name(weather_error));

@@ -666,7 +666,7 @@ static int printer_scenes(void)
     return 0;
 }
 
-/* PC Monitor's pixel PC with fixed readings: flat out, a step later, idle, and the PC offline. */
+/* PC Monitor with fixed readings: flat out, idle, and the PC offline. */
 static void monitor_reading(float cpu,float cpu_t,float gpu,float gpu_t,float memory,float vram,double rx){
     send_stats();buddy_stats_t fixed=stats;
     fixed.cpu_usage=cpu;fixed.cpu_temperature=cpu_t;fixed.gpu_usage=gpu;fixed.gpu_temperature=gpu_t;
@@ -817,10 +817,9 @@ static int monitor_scenes(void)
     if(!buddy_ui_select_app(BUDDY_APP_MONITOR)||buddy_ui_get_state().needs_you)return 90;
     monitor_reading(100,93,99,88,91,97,3e7);wait_ms(3000);
     if(!find_label(lv_scr_act(),"93\xC2\xB0" "C")||!find_label(lv_scr_act(),"88\xC2\xB0" "C"))return 91;save_frame("monitor-busy");
-    wait_ms(140);save_frame("monitor-busy-next");
     monitor_reading(2,38,1,33,18,4,300);wait_ms(700);save_frame("monitor-idle");
     buddy_ui_set_connection(BUDDY_PC_OFFLINE,"Home Wi-Fi","192.168.1.40","");wait_ms(400);save_frame("monitor-offline");
-    printf("PASS %dx%d: monitor pixel PC busy, idle and offline\n",W,H);
+    printf("PASS %dx%d: monitor busy, idle and offline\n",W,H);
     return 0;
 }
 

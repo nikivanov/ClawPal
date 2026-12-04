@@ -26,6 +26,16 @@ option(CLAWPAL_DEMO_FEED "Demo feed instead of Wi-Fi and the PC link" OFF)
 if(CLAWPAL_DEMO_FEED)
  add_compile_definitions(CLAWPAL_DEMO_FEED=1)
 endif()
+# The PC's link over the USB port instead of Wi-Fi (main/network/buddy_usb_link.c); the console and
+# its logs move to UART0 so the port carries only the link's frames.
+option(CLAWPAL_USB_LINK "PC link over the USB port, no Wi-Fi" OFF)
+if(CLAWPAL_USB_LINK)
+ if(CLAWPAL_DEMO_FEED)
+  message(FATAL_ERROR "CLAWPAL_USB_LINK and CLAWPAL_DEMO_FEED are different ways to feed the display; pick one")
+ endif()
+ add_compile_definitions(CLAWPAL_USB_LINK=1)
+ list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_LIST_DIR}/usb-link.defaults")
+endif()
 
 set(PROJECT_VER "0.16.0")
 set(EXTRA_COMPONENT_DIRS

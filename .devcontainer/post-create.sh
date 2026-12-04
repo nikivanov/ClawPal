@@ -9,6 +9,11 @@ set -euo pipefail
 python -m pip install --require-hashes -r tests/simulator/requirements.txt
 python -m pip install pillow
 
+# The Linux host process (linux/) in its own virtual environment, on the system Python.
+/usr/bin/python3 -m venv linux/.venv
+linux/.venv/bin/pip install --quiet --upgrade pip
+linux/.venv/bin/pip install --quiet -e linux
+
 # Restore the cross-platform protocol tests (net8.0) so the C# tooling is ready.
 dotnet restore companion/tests/ClawPal.Protocol.Tests.csproj
 
