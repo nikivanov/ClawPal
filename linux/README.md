@@ -21,6 +21,17 @@ linux/.venv/bin/python -m clawpal_linux                                         
 The pairing token is saved in `~/.config/clawpal/linux.json`, which both commands read. The
 devcontainer creates `linux/.venv`; elsewhere run `python3 -m venv linux/.venv && linux/.venv/bin/pip install -e linux`.
 
+The display fetches its weather itself, over its own Wi-Fi (set up in its Wi-Fi app), for the place
+saved here:
+
+```sh
+linux/.venv/bin/python -m clawpal_linux location "Kraków"     # search Open-Meteo, choose, save
+linux/.venv/bin/python -m clawpal_linux location              # show the saved place
+```
+
+`--pick N` takes a result without asking, `--coordinates LAT LON` skips the search and `--clear`
+forgets the place. The running host gives a new place to the display within a minute.
+
 With `--usb-link` firmware, the display's log goes to its UART port, not the USB port.
 
 ## Tests
