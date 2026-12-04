@@ -82,6 +82,30 @@ def parse_acknowledgement(payload: str | bytes) -> int | None:
         return None
 
 
+@dataclass(frozen=True)
+class Control:
+    id: int
+    action: str
+    value: int | None
+
+
+def parse_control(payload: str | bytes) -> Control | None:
+    """A `buddy.control` frame from the display (a tap): at most 512 bytes, a positive id, an action and
+    maybe an integer value (docs/PROTOCOL.md, "Display to PC")."""
+    if len(payload) > 512:
+        return None
+    try:
+        message = json.loads(payload)
+        command_id, action, value = message["id"], message["action"], message.get("value")
+        if (message["type"] != "buddy.control" or message["v"] != 1 or not isinstance(command_id, int) or command_id <= 0
+                or isinstance(command_id, bool) or not isinstance(action, str) or not 0 < len(action) <= 32
+                or (value is not None and (not isinstance(value, int) or isinstance(value, bool)))):
+            return None
+        return Control(command_id, action, value)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def limit_text(text: str | None, max_utf8_bytes: int = MAX_NAME_BYTES) -> str:
     """MusicContract.LimitText: control characters become spaces, then whole characters up to the byte limit."""
     result, used = [], 0

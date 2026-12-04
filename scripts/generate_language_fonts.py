@@ -4,6 +4,9 @@ import argparse,json,subprocess
 ROOT=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser();parser.add_argument('--node',default='node');parser.add_argument('--converter',type=Path,required=True);args=parser.parse_args()
 characters=set(range(0x20,0x180))|{0x2010,0x2011,0x2013,0x2014,0x2018,0x2019,0x201c,0x201d,0x2026,0x20ac}
+# Cyrillic for Russian, Ukrainian and Belarusian text from the PC (track titles, names): А-я, then Ёё,
+# Єє, Іі, Її, Ўў and Ґґ. The display's own languages don't need it.
+characters|=set(range(0x410,0x450))|{0x401,0x451,0x404,0x454,0x406,0x456,0x407,0x457,0x40e,0x45e,0x490,0x491}
 required=set()
 for path in (ROOT/'languages').glob('*.json'):
     pack=json.loads(path.read_text(encoding='utf-8'))

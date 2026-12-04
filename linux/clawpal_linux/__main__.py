@@ -1,6 +1,7 @@
 """Feeds the display over USB: discovery, the signed /monitor WebSocket and one pc.stats a second.
 
-Modelled on companion/Connection.cs RunAsync, PC Monitor only for now. Through the signed /settings
+Modelled on companion/Connection.cs RunAsync: PC Monitor, and the Media app from any MPRIS player on the
+session D-Bus (clawpal_linux/media.py), whose covers go up with POST /art. Through the signed /settings
 endpoint the display's clock also follows this PC (time zone, 12/24-hour) and its weather follows the
 place saved with the `location` command.
     python -m clawpal_linux [--port /dev/ttyACM0] [--config ~/.config/clawpal/linux.json] [-v]
@@ -24,16 +25,20 @@ from websockets.exceptions import WebSocketException
 from . import config as host_config
 from .auth import DeviceAuth
 from .clock import host_clock
-from .display_http import get_settings, save_settings
+from .display_http import DisplayError, get_settings, post_art, save_settings
 from . import location as places
+from .media import Media
 from .metrics import Metrics
 from .protocol import (DISCOVERY_PORT, MONITOR_PORT, Endpoint, discovery_request, encode_stats, new_nonce,
-                       parse_acknowledgement, validate_hello)
+                       parse_acknowledgement, parse_control, validate_hello)
 from .usb_link import LinkClosed, UsbLink, find_display_port
 
 log = logging.getLogger("clawpal_linux")
 # The display's limit for pc.stats; Connection.cs counts the PC as unresponsive after this long.
 RESPONSE_TIMEOUT_S = 10
+MEDIA_ACTIONS = {"play_pause", "next", "previous", "shuffle", "repeat", "seek", "volume", "mute"}
+# After a cover upload fails, as Connection.cs waits before trying again.
+ART_RETRY_S = 30
 
 
 async def discover(link: UsbLink, token: str) -> Endpoint:
@@ -84,7 +89,7 @@ async def sync_settings(link: UsbLink, auth: DeviceAuth, wanted: dict[str, objec
         return False
 
 
-async def monitor_session(link: UsbLink, token: str, metrics: Metrics, config_path: Path) -> None:
+async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Media, config_path: Path) -> None:
     endpoint = await discover(link, token)
     auth = DeviceAuth(token, endpoint.challenge)
     # Before the WebSocket, so its requests' counters stay in order; then once a minute if the PC's clock
@@ -99,6 +104,9 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics, config_pa
         log.info("Connected to display %s over USB", endpoint.device_id)
         last_response = time.monotonic()
         acknowledged = 0
+        commands: set[asyncio.Task] = set()
+        art_task: asyncio.Task | None = None
+        uploaded_art, art_retry_at, art_supported = 0, 0.0, True
 
         async def receive() -> None:
             nonlocal last_response, acknowledged
@@ -107,7 +115,25 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics, config_pa
                 sequence = parse_acknowledgement(message)
                 if sequence is not None:
                     acknowledged = sequence
-                # Music, focus and shortcut controls come this way too; PC Monitor needs none yet.
+                    continue
+                control = parse_control(message)
+                if control and control.action in MEDIA_ACTIONS:
+                    log.debug("Display asks for %s (%s)", control.action, control.value)
+                    task = asyncio.create_task(media.control(control.id, control.action, control.value))
+                    commands.add(task)
+                    task.add_done_callback(commands.discard)
+                # Mixer, shortcut, focus and pin commands need objects this host doesn't send yet.
+
+        async def upload_art(art_id: int, size: int, pixels: bytes) -> bool | None:
+            """True when the display took the cover, None when its firmware has no /art."""
+            try:
+                await post_art(link, auth, art_id, size, pixels)
+                return True
+            except DisplayError as error:
+                return None if error.status in (404, 405) else False
+            except (OSError, ConnectionError, asyncio.TimeoutError) as error:
+                log.info("Album cover upload failed: %s", error)
+                return False
 
         receiver = asyncio.create_task(receive())
         sequence = 0
@@ -115,7 +141,24 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics, config_pa
             while not receiver.done():
                 started = time.monotonic()
                 sequence += 1
-                await socket.send(encode_stats(metrics.sample(sequence)))
+                stats = metrics.sample(sequence)
+                music = await media.sample()
+                if music is not None:
+                    stats["music"] = music
+                await socket.send(encode_stats(stats))
+                # The cover goes up once the frame naming it has gone out, one at a time.
+                if art_task and art_task.done():
+                    uploaded = art_task.result()
+                    if uploaded is None:
+                        art_supported = False
+                    elif not uploaded:
+                        uploaded_art, art_retry_at = 0, time.monotonic() + ART_RETRY_S
+                    art_task = None
+                cover = media.cover
+                if (art_task is None and art_supported and cover and music and music.get("art_id") == cover.id
+                        and cover.id != uploaded_art and time.monotonic() >= art_retry_at):
+                    uploaded_art = cover.id
+                    art_task = asyncio.create_task(upload_art(cover.id, cover.size, cover.pixels))
                 if sequence % 60 == 0:
                     log.info("Sent %d frames, display acknowledged up to %d", sequence, acknowledged)
                     if (wanted := wanted_settings(config_path)) != synced and await sync_settings(link, auth, wanted):
@@ -126,11 +169,17 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics, config_pa
             receiver.result()
         finally:
             receiver.cancel()
+            for task in [*commands, art_task]:
+                if task:
+                    task.cancel()
 
 
 async def run(port: str | None, token: str, config_path: Path) -> None:
     metrics = Metrics()
     log.info("GPU source: %s", metrics.gpu_source)
+    media = Media()
+    if await media.start():
+        log.info("Media: MPRIS players on the session D-Bus")
     retry = 1
     try:
         while True:
@@ -143,7 +192,7 @@ async def run(port: str | None, token: str, config_path: Path) -> None:
                 async with UsbLink(device) as link:
                     while not link.closed.done():
                         try:
-                            await monitor_session(link, token, metrics, config_path)
+                            await monitor_session(link, token, metrics, media, config_path)
                         except (OSError, ConnectionError, WebSocketException, asyncio.TimeoutError) as error:
                             if link.closed.done():
                                 break
@@ -158,6 +207,7 @@ async def run(port: str | None, token: str, config_path: Path) -> None:
             retry = min(retry * 2, 10)
     finally:
         metrics.close()
+        media.close()
 
 
 def choose(found: list[places.Place], pick: int | None) -> places.Place | None:
@@ -207,7 +257,7 @@ def location_command(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Feed the ClawPal display over its USB port.")
+    parser = argparse.ArgumentParser(prog="clawpal-linux", description="Feed the ClawPal display over its USB port.")
     parser.add_argument("--port", help="the display's USB serial port (default: the first Espressif device)")
     parser.add_argument("--config", type=Path, default=host_config.DEFAULT_PATH, help="config with the pairing token")
     parser.add_argument("-v", "--verbose", action="store_true")

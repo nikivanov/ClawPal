@@ -27,7 +27,10 @@
     // the host (check: nvidia-ctk --version); without it the container won't start, so remove that line.
     "--network=host",
     "--uts=host",
-    "--gpus=all"
+    "--gpus=all",
+    // The host's session D-Bus (MPRIS media players for the Media app). The host's AppArmor denies
+    // callers under Docker's default profile, so this dev container runs unconfined.
+    "--security-opt=apparmor=unconfined"
   ],
 
   "mounts": [

@@ -7,6 +7,7 @@ where signature = HMAC-SHA256(token, "clawpal-auth-v2\\n" METHOD "\\n" URI "\\n"
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import itertools
@@ -31,6 +32,9 @@ class DeviceAuth:
         self._token = token
         self._challenge = challenge
         self._counter = itertools.count(1)
+        # The display accepts only a counter above the last it took, so signed requests go one at a
+        # time, each from signing to its answer (display_http.request holds this).
+        self.lock = asyncio.Lock()
 
     def authorization(self, method: str, path: str, body_sha256: str = EMPTY_BODY_HASH) -> str:
         """Build exactly one header per request sent: each call uses the next counter."""

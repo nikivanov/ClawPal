@@ -22,15 +22,23 @@ class DisplayError(ConnectionError):
         self.status = status
 
 
-async def request(link: UsbLink, auth: DeviceAuth, method: str, path: str, body: bytes | None = None) -> bytes:
+async def request(link: UsbLink, auth: DeviceAuth, method: str, path: str, body: bytes | None = None,
+                  content_type: str = "application/json", headers: dict[str, str] | None = None) -> bytes:
     """Send one signed request and return the response body; any status but 200 raises DisplayError."""
+    async with auth.lock:
+        return await _request(link, auth, method, path, body, content_type, headers)
+
+
+async def _request(link: UsbLink, auth: DeviceAuth, method: str, path: str, body: bytes | None,
+                   content_type: str, headers: dict[str, str] | None) -> bytes:
     sock = await link.open_channel(MONITOR_PORT)
     reader, writer = await asyncio.open_connection(sock=sock)
     try:
         digest = body_hash(body) if body is not None else EMPTY_BODY_HASH
         lines = [f"{method} {path} HTTP/1.1", "Host: clawpal", f"Authorization: {auth.authorization(method, path, digest)}"]
         if body is not None:
-            lines += ["Content-Type: application/json", f"Content-Length: {len(body)}", f"{BODY_HASH_HEADER}: {digest}"]
+            lines += [f"Content-Type: {content_type}", f"Content-Length: {len(body)}", f"{BODY_HASH_HEADER}: {digest}"]
+        lines += [f"{name}: {value}" for name, value in (headers or {}).items()]
         writer.write(("\r\n".join(lines) + "\r\n\r\n").encode() + (body or b""))
         await writer.drain()
         return await asyncio.wait_for(_response(reader), TIMEOUT_S)
@@ -62,3 +70,9 @@ async def save_settings(link: UsbLink, auth: DeviceAuth, settings: dict) -> dict
     """POST /settings: the full settings object, as GET returned it, with the read-only facts left out."""
     body = {key: value for key, value in settings.items() if key not in ("version", "wifi_ssid", "model")}
     return json.loads(await request(link, auth, "POST", "/settings", json.dumps(body, separators=(",", ":")).encode()))
+
+
+async def post_art(link: UsbLink, auth: DeviceAuth, art_id: int, size: int, pixels: bytes) -> None:
+    """POST /art: the album cover as `size` x `size` RGB565, little-endian (MusicContract.Rgb565)."""
+    await request(link, auth, "POST", "/art", pixels, "application/octet-stream",
+                  {"X-ClawPal-Art-Id": str(art_id), "X-ClawPal-Art-Size": str(size)})

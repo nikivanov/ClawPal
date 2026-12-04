@@ -20,7 +20,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         lm-sensors \
         usbutils picocom \
         locales \
+        nodejs npm \
     && rm -rf /var/lib/apt/lists/* \
+    # The display's font converter (scripts/generate_language_fonts.py), at the version the fonts were made with.
+    && npm install --global --no-audit --no-fund lv_font_conv@1.5.3 \
     # devcontainer.json mounts the host's /etc/localtime here, so the container keeps the PC's time zone.
     && rm -f /etc/localtime && touch /etc/localtime
 
