@@ -1,5 +1,6 @@
 #include "buddy_printer_page.h"
 #include "buddy_printer_watch.h"
+#include "buddy_printer_camera.h"
 #include "buddy_settings.h"
 #include "buddy_theme.h"
 #include "buddy_mascot.h"
@@ -24,6 +25,11 @@
 #define ART (CELLS * SCALE)
 /* The drawing steps a cell at a time, like the crab's own frames. */
 #define STEP_MS 140
+/* The printer's camera, on the wide screen: a thumbnail of the still the PC sends, in place of the
+ * pixel printer; tapped, the whole still fills the screen until the next tap. */
+#define CAMERA_W BUDDY_PRINTER_CAMERA_THUMB_W
+#define CAMERA_H BUDDY_PRINTER_CAMERA_THUMB_H
+#define TEXT_W 528
 
 /* Laid out like Weather's Now view: a heading with a rule under it (and a switch when there
  * is more than one printer), a large reading with the file and what comes next, the printer
@@ -31,6 +37,9 @@
 static struct {
     lv_obj_t *page, *crab, *title, *subtitle, *rule, *track, *tabs[BUDDY_PRINTERS], *tab_labels[BUDDY_PRINTERS];
     lv_obj_t *art, *number, *unit, *file, *line, *bar, *empty_title, *empty_body;
+    lv_obj_t *camera_box, *camera, *full, *full_image;
+    const lv_img_dsc_t *camera_src;
+    bool camera_dirty;
     lv_obj_t *tiles[3], *tile_names[3], *values[3], *units[3];
     int top; /* where the reading starts; the square screen moves it down for the switch */
     unsigned tab_count, crab_frame;
@@ -457,6 +466,7 @@ static void layout_body(void)
         place(pr.file, x, y + 98, 528, 30);
         place(pr.line, x, y + 134, 528, 56);
         lv_obj_set_pos(pr.art, x + 744 - ART, y - 6);
+        place(pr.camera_box, x + 744 - CAMERA_W, y - 6, CAMERA_W, CAMERA_H);
         place(pr.bar, x, y + 200, 744, 6);
         for (int i = 0; i < 3; ++i) {
             place(pr.tiles[i], x + i * 252, y + 222, 240, 96);
@@ -514,6 +524,68 @@ static void temperature(lv_obj_t *value, lv_obj_t *unit, float now, float target
     set_text(unit, buffer);
 }
 
+static const buddy_printer_t *shown(void);
+
+/* The whole still over everything, footer included; any tap closes it. It follows new stills, and
+ * closes when there is none to show. */
+static void close_full(void)
+{
+    if (pr.full) visible(pr.full, false);
+}
+
+static void show_full(bool raise)
+{
+    const buddy_printer_t *p = shown();
+    const lv_img_dsc_t *still = p ? buddy_printer_camera_full(p->id) : NULL;
+    if (!still) { close_full(); return; }
+    lv_img_set_src(pr.full_image, still);
+    lv_obj_center(pr.full_image);
+    lv_obj_invalidate(pr.full_image);
+    if (raise) {
+        lv_obj_move_foreground(pr.full);
+        visible(pr.full, true);
+    }
+}
+
+static bool full_open(void) { return pr.full && !lv_obj_has_flag(pr.full, LV_OBJ_FLAG_HIDDEN); }
+
+static void camera_clicked(lv_event_t *event) { (void)event; show_full(true); }
+static void full_clicked(lv_event_t *event) { (void)event; close_full(); }
+
+void buddy_printer_page_shown(bool shown_now)
+{
+    if (!shown_now) close_full();
+}
+
+/* The camera's still while one is fresh, else the pixel printer. The text beside it narrows so a
+ * long file name never runs under the picture. */
+static void show_camera(const lv_img_dsc_t *still)
+{
+    if (!pr.camera_box) return;
+    bool on = still != NULL;
+    if (on && (still != pr.camera_src || pr.camera_dirty)) {
+        lv_img_set_src(pr.camera, still);
+        lv_obj_center(pr.camera);
+        lv_obj_invalidate(pr.camera);
+    }
+    if (full_open()) show_full(false);
+    pr.camera_src = still;
+    pr.camera_dirty = false;
+    if (on == !lv_obj_has_flag(pr.camera_box, LV_OBJ_FLAG_HIDDEN)) return;
+    visible(pr.camera_box, on);
+    visible(pr.art, !on);
+    int width = on ? TEXT_W - (CAMERA_W - ART) - 12 : TEXT_W;
+    lv_obj_set_width(pr.file, width);
+    lv_obj_set_width(pr.line, width);
+}
+
+void buddy_printer_page_camera_changed(uint8_t id)
+{
+    (void)id;
+    pr.camera_dirty = true;
+    if (pr.page) show_camera(WIDE && shown() ? buddy_printer_camera_still(shown()->id) : NULL);
+}
+
 static void refresh(void)
 {
     if (!pr.page) return;
@@ -529,6 +601,7 @@ static void refresh(void)
     buddy_mascot_state_t crab = crab_state(p);
     if (crab != pr.crab_state) { pr.crab_state = crab; feed_crab(true); }
     lv_obj_invalidate(pr.art);
+    show_camera(WIDE && p ? buddy_printer_camera_still(p->id) : NULL);
 
     char buffer[128];
     if (empty) {
@@ -684,6 +757,25 @@ lv_obj_t *buddy_printer_page_create(lv_obj_t *parent)
     if (TINY) {
         lv_obj_add_flag(pr.art, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(pr.art, heading_clicked, LV_EVENT_CLICKED, NULL);
+    }
+    /* Its camera, when the PC sends stills (the wide screen only). */
+    if (WIDE) {
+        pr.camera_box = card(pr.page, 12);
+        lv_obj_set_style_clip_corner(pr.camera_box, true, 0);
+        pr.camera = lv_img_create(pr.camera_box);
+        lv_obj_clear_flag(pr.camera, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(pr.camera_box, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(pr.camera_box, camera_clicked, LV_EVENT_CLICKED, NULL);
+        visible(pr.camera_box, false);
+        /* Full screen, over the footer too; it is raised above everything when it opens. */
+        pr.full = box(parent, 0, 0, WIDTH, BOARD_DISPLAY_HEIGHT);
+        lv_obj_set_style_bg_color(pr.full, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(pr.full, LV_OPA_COVER, 0);
+        lv_obj_add_flag(pr.full, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(pr.full, full_clicked, LV_EVENT_CLICKED, NULL);
+        pr.full_image = lv_img_create(pr.full);
+        lv_obj_clear_flag(pr.full_image, LV_OBJ_FLAG_CLICKABLE);
+        visible(pr.full, false);
     }
 
     pr.bar = lv_bar_create(pr.page);

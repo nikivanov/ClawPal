@@ -35,6 +35,24 @@ forgets the place. The running host gives a new place to the display within a mi
 
 With `--usb-link` firmware, the display's log goes to its UART port, not the USB port.
 
+## Running on the PC instead of the devcontainer
+
+`scripts/start.sh` works there too; it keeps its own environment in `linux/.venv-host`, since the
+repository folder is shared and the container's `linux/.venv` is built for the container's Python.
+Three things the container set up for you:
+
+```sh
+sudo apt install python3-venv                    # if Python can't make environments yet
+sudo usermod -aG dialout "$USER"                 # the display's USB port; log out and in again
+mkdir -p ~/.config/clawpal                       # the config (token, place, printers) lives in a Docker volume:
+docker run --rm -v clawpal-config:/c alpine cat /c/linux.json > ~/.config/clawpal/linux.json
+chmod 600 ~/.config/clawpal/linux.json
+```
+
+Only one process can hold the display's USB port, so stop the host in the container first. From then on
+the two configs are separate copies. Claude Code's hooks and session files are in `~/.claude`, which is
+the same folder on the PC and in the container, so nothing changes there.
+
 ## Media
 
 The Media app shows whatever an MPRIS player on the session D-Bus is playing (Spotify, browsers, VLC,
@@ -43,6 +61,30 @@ player: play/pause, skip, seek, shuffle, repeat and volume (MPRIS has no mute, s
 volume to 0 and back). A playing player wins, the latest to start first (`clawpal_linux/media.py`). Without
 a session D-Bus the display shows that this PC doesn't offer media. In the devcontainer that needs the
 host's bus socket and `--security-opt=apparmor=unconfined`, both in `.devcontainer/devcontainer.json`.
+
+## Printers (Bambu Lab)
+
+```sh
+scripts/start.sh printer find                                # printers announcing themselves on this network
+scripts/start.sh printer add <NAME> <PRINTER_IP> <SERIAL>   # asks for the LAN access code
+scripts/start.sh printer list | remove <NAME> | alerts on|off | camera on|off
+```
+
+The Printer app shows up once a printer is saved. The host connects to each printer's own MQTT server
+(TLS, port 8883, user `bblp` and the LAN access code; no Bambu account or cloud) and passes its progress,
+times, layers and temperatures to the display (`clawpal_linux/printers.py`). It's read-only, enforced in
+code: the only message it can send a printer is Bambu's full-status request, once per connection. The
+printer's self-signed certificate is pinned on the first connection; a different one later stops the
+connection before the access code is sent (remove the printer and add it again if you trust the change).
+The access code is kept in `~/.config/clawpal/linux.json`, readable by you only, and never sent to the
+display. The running host picks up added and removed printers within a few seconds.
+
+With the printer's **LAN Only Liveview** setting on (LAN Only Mode can stay off, so Bambu Handy keeps
+working), the Printer app also shows the printer's camera: every 10 seconds while the printer is online
+the host opens its liveview (RTSP over TLS, port 322; the certificate must match the printer's pin),
+takes one frame, shrinks it to a 296 x 190 JPEG and sends it to the display, which shows it in place of
+the pixel printer on the wide screen. Stills stay in memory only, and a still older than 45 seconds is
+no longer shown. `printer camera off` stops it.
 
 ## Claude Code
 

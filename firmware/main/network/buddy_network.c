@@ -21,6 +21,7 @@
 #include "buddy_lyrics_parse.h"
 #include "buddy_pin_jpeg.h"
 #include "buddy_pins_page.h"
+#include "buddy_printer_camera.h"
 #include "buddy_plugin_host.h"
 
 #include <ctype.h>
@@ -988,6 +989,32 @@ static esp_err_t pin_handler(httpd_req_t *request)
     return httpd_resp_sendstr(request, kept ? "{\"saved\":true}" : "{\"saved\":false}");
 }
 
+/* POST /printer-camera: the latest still from one printer's camera, a baseline JPEG the PC takes
+ * every few seconds. Decoded before the UI is locked, shown at once. */
+static esp_err_t printer_camera_handler(httpd_req_t *request)
+{
+    if (require_auth(request) != ESP_OK) return ESP_FAIL;
+    unsigned long id;
+    if (!header_number(request, "X-ClawPal-Printer-Id", 1, 255, &id) ||
+        request->content_len <= 0 || request->content_len > BUDDY_PRINTER_CAMERA_MAX_BYTES)
+        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Invalid camera still");
+    uint8_t *jpeg = read_signed_body(request, 0);
+    if (!jpeg) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Still does not match its signature");
+    buddy_printer_still_t still;
+    bool decoded = buddy_printer_camera_decode(jpeg, request->content_len, &still);
+    free(jpeg);
+    if (!decoded) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Invalid camera still");
+    if (!board_lvgl_lock(1000)) {
+        free(still.pixels);
+        free(still.thumb);
+        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, BT(BT_DISPLAY_BUSY));
+    }
+    buddy_printer_camera_store((uint8_t)id, &still);
+    board_lvgl_unlock();
+    httpd_resp_set_type(request, "application/json");
+    return httpd_resp_sendstr(request, "{\"saved\":true}");
+}
+
 /* GET /clock: the display's millisecond clock, the one lyrics reference points are given in.
  * The PC times a few of these to learn how this clock relates to its own. */
 static esp_err_t clock_handler(httpd_req_t *request)
@@ -1232,7 +1259,7 @@ static esp_err_t start_monitor_server(void)
      * at once. With fewer, the least recently used purge could close the telemetry socket and
      * set the PC reconnecting in a loop. 7 + the server's own 3 stay well inside lwIP's 16. */
     config.max_open_sockets = 7;
-    config.max_uri_handlers = 23;
+    config.max_uri_handlers = 24;
     config.lru_purge_enable = true;
     config.close_fn = close_session;
 #if CLAWPAL_USB_LINK
@@ -1278,6 +1305,8 @@ static esp_err_t start_monitor_server(void)
     ESP_RETURN_ON_ERROR(httpd_register_uri_handler(monitor_server, &clock_uri), TAG, "Clock URI");
     const httpd_uri_t pin = {.uri = "/pin", .method = HTTP_POST, .handler = pin_handler};
     ESP_RETURN_ON_ERROR(httpd_register_uri_handler(monitor_server, &pin), TAG, "Pin URI");
+    const httpd_uri_t printer_camera = {.uri = "/printer-camera", .method = HTTP_POST, .handler = printer_camera_handler};
+    ESP_RETURN_ON_ERROR(httpd_register_uri_handler(monitor_server, &printer_camera), TAG, "Printer camera URI");
     const httpd_uri_t plugins_read = {.uri = "/plugins", .method = HTTP_GET, .handler = plugins_get_handler};
     const httpd_uri_t plugin_upload = {.uri = "/plugin", .method = HTTP_POST, .handler = plugin_upload_handler};
     const httpd_uri_t plugin_remove = {.uri = "/plugin-remove", .method = HTTP_POST, .handler = plugin_id_handler};

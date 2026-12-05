@@ -15,6 +15,7 @@ dependencies = [
     "nvidia-ml-py>=12",
     "dbus-fast>=2.20",
     "pillow>=10",
+    "av>=12",
 ]
 
 [project.scripts]

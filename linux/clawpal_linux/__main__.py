@@ -9,6 +9,7 @@ place saved with the `location` command.
     python -m clawpal_linux location                 (show the saved place)
     python -m clawpal_linux claude connect           (Claude Code's hooks and status line feed the Claude app)
     python -m clawpal_linux claude disconnect | status | limits on|off
+    python -m clawpal_linux printer find | add NAME HOST SERIAL | list | remove NAME | alerts on|off
 """
 from __future__ import annotations
 
@@ -27,11 +28,12 @@ from websockets.exceptions import WebSocketException
 from . import config as host_config
 from .auth import DeviceAuth
 from .clock import host_clock
-from .display_http import DisplayError, get_settings, post_art, save_settings
+from .display_http import DisplayError, get_settings, post_art, post_printer_camera, save_settings
 from . import location as places
 from . import claude_bridge
 from .claude import Claude
 from .media import Media
+from . import printers as bambu
 from .metrics import Metrics
 from .protocol import (DISCOVERY_PORT, MONITOR_PORT, Endpoint, discovery_request, encode_stats, new_nonce,
                        parse_acknowledgement, parse_control, validate_hello)
@@ -104,7 +106,7 @@ async def sync_settings(link: UsbLink, auth: DeviceAuth, wanted: dict[str, objec
 
 
 async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Media, claude: Claude,
-                          config_path: Path) -> None:
+                          printers: bambu.Printers, config_path: Path) -> None:
     endpoint = await discover(link, token)
     auth = DeviceAuth(token, endpoint.challenge)
     # Before the WebSocket, so its requests' counters stay in order; then once a minute if the PC's clock
@@ -122,6 +124,9 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Me
         commands: set[asyncio.Task] = set()
         art_task: asyncio.Task | None = None
         uploaded_art, art_retry_at, art_supported = 0, 0.0, True
+        camera_task: asyncio.Task | None = None
+        camera_sent: dict[int, int] = {}  # printer id: the still number the display has
+        camera_supported = True
 
         async def receive() -> None:
             nonlocal last_response, acknowledged
@@ -138,6 +143,20 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Me
                     commands.add(task)
                     task.add_done_callback(commands.discard)
                 # Mixer, shortcut, focus and pin commands need objects this host doesn't send yet.
+
+        async def upload_still(printer_id: int, jpeg: bytes) -> bool | None:
+            """True when the display took the camera still, None when its firmware has no /printer-camera."""
+            try:
+                await post_printer_camera(link, auth, printer_id, jpeg)
+                return True
+            except DisplayError as error:
+                if error.status in (404, 405):
+                    return None
+                log.info("Camera still refused: %s", error)
+                return False
+            except (OSError, ConnectionError, asyncio.TimeoutError) as error:
+                log.info("Camera still upload failed: %s", error)
+                return False
 
         async def upload_art(art_id: int, size: int, pixels: bytes) -> bool | None:
             """True when the display took the cover, None when its firmware has no /art."""
@@ -163,6 +182,9 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Me
                 agents = claude.sample()
                 if agents is not None:
                     stats["claude"] = agents
+                printing = printers.sample()
+                if printing is not None:
+                    stats["printer"] = printing
                 await socket.send(encode_stats(stats))
                 # The cover goes up once the frame naming it has gone out, one at a time.
                 if art_task and art_task.done():
@@ -177,6 +199,19 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Me
                         and cover.id != uploaded_art and time.monotonic() >= art_retry_at):
                     uploaded_art = cover.id
                     art_task = asyncio.create_task(upload_art(cover.id, cover.size, cover.pixels))
+                # Each printer's newest camera still, one upload at a time, once the frame naming the
+                # printer has gone out; a still the display missed is simply replaced by the next.
+                if camera_task and camera_task.done():
+                    if camera_task.result() is None:
+                        camera_supported = False
+                        log.info("This display's firmware has no printer camera; not sending stills")
+                    camera_task = None
+                if camera_task is None and camera_supported and printing is not None:
+                    for printer_id, seq, jpeg in printers.stills():
+                        if camera_sent.get(printer_id) != seq:
+                            camera_sent[printer_id] = seq
+                            camera_task = asyncio.create_task(upload_still(printer_id, jpeg))
+                            break
                 if sequence % 60 == 0:
                     log.info("Sent %d frames, display acknowledged up to %d", sequence, acknowledged)
                     if (wanted := wanted_settings(config_path)) != synced and await sync_settings(link, auth, wanted):
@@ -187,7 +222,7 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Me
             receiver.result()
         finally:
             receiver.cancel()
-            for task in [*commands, art_task]:
+            for task in [*commands, art_task, camera_task]:
                 if task:
                     task.cancel()
 
@@ -199,6 +234,11 @@ async def run(port: str | None, token: str, config_path: Path, claude_live_limit
     if await media.start():
         log.info("Media: MPRIS players on the session D-Bus")
     claude = Claude(claude_live_limits)
+    # Printers connect from the start, so their state is ready when the display is.
+    printers = bambu.Printers(lambda: host_config.load_printers(config_path),
+                              lambda printer_id, pin: host_config.save_printer_pin(printer_id, pin, config_path),
+                              camera=host_config.printer_camera(config_path))
+    printers.sample()
     log.info("Claude Code: %s%s", "connected" if claude_bridge.connected() else
              "not connected (run: clawpal-linux claude connect)", ", live limits on" if claude_live_limits else "")
     retry = 1
@@ -213,7 +253,7 @@ async def run(port: str | None, token: str, config_path: Path, claude_live_limit
                 async with UsbLink(device) as link:
                     while not link.closed.done():
                         try:
-                            await monitor_session(link, token, metrics, media, claude, config_path)
+                            await monitor_session(link, token, metrics, media, claude, printers, config_path)
                         except (OSError, ConnectionError, WebSocketException, asyncio.TimeoutError) as error:
                             if link.closed.done():
                                 break
@@ -230,6 +270,7 @@ async def run(port: str | None, token: str, config_path: Path, claude_live_limit
         metrics.close()
         media.close()
         claude.close()
+        printers.close()
 
 
 def choose(found: list[places.Place], pick: int | None) -> places.Place | None:
@@ -306,6 +347,75 @@ def apps_command(args: argparse.Namespace) -> None:
           "The running host gives it to the display within a minute.")
 
 
+def printer_command(args: argparse.Namespace) -> None:
+    """`printer`: Bambu Lab printers on this network, read-only (clawpal_linux/printers.py)."""
+    alerts, printers = host_config.load_printers(args.config)
+    if args.action == "find":
+        print(f"Listening for Bambu printers for {args.seconds:g} seconds...")
+        found = bambu.find(args.seconds)
+        for printer in found:
+            print(f"  {printer['name']}  {printer['host']}  serial {printer['serial']}"
+                  + (f"  ({printer['model']})" if printer["model"] else ""))
+        if not found:
+            print("None answered. Add one by hand: printer add NAME HOST SERIAL (the serial and access code are in the "
+                  "printer's settings, under Network / LAN).")
+        return
+    if args.action == "list":
+        for printer in printers:
+            print(f"  {printer.id}. {printer.name}  {printer.host}  serial {printer.serial}"
+                  f"  certificate {'pinned' if printer.pin else 'not seen yet'}")
+        print(("" if printers else "No printers. ") + f"Alerts on the display: {'on' if alerts else 'off'}. "
+              f"Camera stills: {'on' if host_config.printer_camera(args.config) else 'off'}.")
+        return
+    if args.action == "camera":
+        if args.args not in (["on"], ["off"]):
+            sys.exit("printer camera on|off")
+        host_config.save_value("printer_camera", None if args.args == ["on"] else False, args.config)
+        print(f"Printer camera stills {args.args[0]} (restart the host). They need the printer's LAN Only Liveview on.")
+        return
+    if args.action == "alerts":
+        if args.args not in (["on"], ["off"]):
+            sys.exit("printer alerts on|off")
+        host_config.save_value("printer_alerts", None if args.args == ["on"] else False, args.config)
+        print(f"Print alerts {args.args[0]}.")
+        return
+    if args.action == "remove":
+        if len(args.args) != 1:
+            sys.exit("printer remove NAME (or its number from printer list)")
+        kept = [p for p in printers if p.name != args.args[0] and str(p.id) != args.args[0]]
+        if len(kept) == len(printers):
+            sys.exit(f"No printer called {args.args[0]}")
+        host_config.save_printers(kept, args.config)
+        print(f"Removed {args.args[0]}; its access code and certificate pin are gone too.")
+        return
+    # add NAME HOST SERIAL
+    if len(args.args) != 3:
+        sys.exit("printer add NAME HOST SERIAL  (the access code is asked for, or give --code)")
+    name, host, serial = args.args[0].strip(), args.args[1].strip(), args.args[2].strip().upper()
+    if not name or len(name.encode()) > 31:
+        sys.exit("The name needs 1 to 31 bytes")
+    if not bambu.valid_host(host):
+        sys.exit("HOST is the printer's IP address or host name, nothing else")
+    if not bambu.valid_serial(serial):
+        sys.exit("The serial is 8 to 32 letters and digits (printer settings, or printer find)")
+    if len(printers) >= bambu.MAX_PRINTERS:
+        sys.exit(f"The display shows up to {bambu.MAX_PRINTERS} printers")
+    if any(p.serial == serial or p.host == host or p.name == name for p in printers):
+        sys.exit("That printer (name, address or serial) is already saved")
+    code = args.code
+    if code is None:
+        if not sys.stdin.isatty():
+            sys.exit("Give the access code with --code (no terminal to ask in)")
+        import getpass
+        code = getpass.getpass("LAN access code (printer settings, Network / LAN): ").strip()
+    if not bambu.valid_access_code(code):
+        sys.exit("The access code is 8 letters and digits")
+    printer_id = next(n for n in range(1, 256) if all(p.id != n for p in printers))
+    host_config.save_printers(printers + [bambu.PrinterConfig(printer_id, name, host, serial, code)], args.config)
+    print(f"Added {name}. The running host connects to it within a few seconds; its certificate is pinned on the "
+          "first connection. ClawPal only reads it: it never starts, stops or changes a print.")
+
+
 def claude_command(args: argparse.Namespace) -> None:
     try:
         if args.action == "connect":
@@ -347,6 +457,11 @@ def main() -> None:
     apps = commands.add_parser("apps", help="switch apps off (or back on) everywhere on the display")
     apps.add_argument("action", nargs="?", choices=["off", "on"])
     apps.add_argument("keys", nargs="*", metavar="APP")
+    printer = commands.add_parser("printer", help="Bambu Lab printers for the Printer app (read-only)")
+    printer.add_argument("action", choices=["find", "add", "list", "remove", "alerts", "camera"])
+    printer.add_argument("args", nargs="*", help="add: NAME HOST SERIAL; remove: NAME; alerts: on|off")
+    printer.add_argument("--code", help="the LAN access code (asked for when left out)")
+    printer.add_argument("--seconds", type=float, default=6, help="find: how long to listen")
     agent = commands.add_parser("claude", help="connect Claude Code to the display's Claude app")
     agent.add_argument("action", choices=["connect", "disconnect", "status", "limits"])
     agent.add_argument("value", nargs="?", choices=["on", "off"], help="for limits: read live account limits or not")
@@ -356,6 +471,12 @@ def main() -> None:
             sys.exit(f"apps {args.action} needs at least one app")
         try:
             apps_command(args)
+        except host_config.ConfigError as error:
+            sys.exit(str(error))
+        return
+    if args.command == "printer":
+        try:
+            printer_command(args)
         except host_config.ConfigError as error:
             sys.exit(str(error))
         return

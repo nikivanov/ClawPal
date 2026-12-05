@@ -22,7 +22,15 @@ typedef enum {
     BUDDY_USB_DATA = 4,   /* both ways: bytes on chan */
     BUDDY_USB_CLOSE = 5,  /* both ways: chan is closed */
     BUDDY_USB_DGRAM = 6,  /* both ways: one UDP datagram (payload: port u16 LE, then the bytes) */
+    /* display -> PC: how many encoded bytes it has read from the USB port since its last CREDIT
+     * (payload: u16 LE). The USB driver drops what arrives while its receive buffer is full, so the
+     * PC keeps at most BUDDY_USB_WINDOW bytes unaccounted for. The first CREDIT also tells the PC
+     * the display counts (one is sent after each RESET). */
+    BUDDY_USB_CREDIT = 7,
 } buddy_usb_type_t;
+
+/* What the PC may have sent that the display hasn't counted yet; less than its receive buffer. */
+#define BUDDY_USB_WINDOW 6144
 
 typedef struct {
     uint8_t type;

@@ -9,6 +9,10 @@ from __future__ import annotations
 from typing import NamedTuple
 
 RESET, OPEN, OPENED, DATA, CLOSE, DGRAM = 1, 2, 3, 4, 5, 6
+# Display to PC: encoded bytes it has read since its last CREDIT (u16 LE). Its USB driver drops what
+# arrives while the receive buffer is full, so at most WINDOW bytes may be unaccounted for.
+CREDIT = 7
+WINDOW = 6144
 MAX_PAYLOAD = 1024
 _MAX_RAW = 2 + MAX_PAYLOAD + 2
 _MAX_ENCODED = _MAX_RAW + _MAX_RAW // 254 + 2
@@ -30,7 +34,7 @@ def crc16(data: bytes) -> int:
 
 
 def encode(frame_type: int, chan: int, payload: bytes = b"") -> bytes:
-    if not RESET <= frame_type <= DGRAM or not 0 <= chan <= 255 or len(payload) > MAX_PAYLOAD:
+    if not RESET <= frame_type <= CREDIT or not 0 <= chan <= 255 or len(payload) > MAX_PAYLOAD:
         raise ValueError("not a valid USB link frame")
     raw = bytes((frame_type, chan)) + payload
     raw += crc16(raw).to_bytes(2, "little")
@@ -65,7 +69,7 @@ def _decode(encoded: bytes) -> Frame | None:
         i += code - 1
         if code != 0xFF and i < len(encoded):
             raw.append(0)
-    if len(raw) < 4 or not RESET <= raw[0] <= DGRAM or len(raw) > _MAX_RAW:
+    if len(raw) < 4 or not RESET <= raw[0] <= CREDIT or len(raw) > _MAX_RAW:
         return None
     if int.from_bytes(raw[-2:], "little") != crc16(bytes(raw[:-2])):
         return None

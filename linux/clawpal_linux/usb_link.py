@@ -7,6 +7,7 @@ code (the websockets library, http.client) runs over USB unchanged. `datagram` c
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import logging
 import os
 import socket
@@ -14,11 +15,15 @@ import socket
 import serial
 from serial.tools import list_ports
 
-from .frame import CLOSE, DATA, DGRAM, MAX_PAYLOAD, OPEN, OPENED, RESET, Decoder, Frame, encode
+from .frame import CLOSE, CREDIT, DATA, DGRAM, MAX_PAYLOAD, OPEN, OPENED, RESET, WINDOW, Decoder, Frame, encode
 
 log = logging.getLogger(__name__)
 ESPRESSIF_VID = 0x303A
 OPEN_TIMEOUT_S = 3
+
+
+# A display with bytes outstanding that counts none back for this long has stopped reading.
+CREDIT_TIMEOUT_S = 10
 
 
 class LinkClosed(ConnectionError):
@@ -50,6 +55,12 @@ class UsbLink:
         self._next_chan = 0
         self._datagram: asyncio.Future[bytes] | None = None
         self._decoder = Decoder()
+        # Flow control: bytes written that the display hasn't counted back yet. Its USB driver drops
+        # whatever arrives while its receive buffer is full, so writing waits while WINDOW are out.
+        # A display that never sends CREDIT (older firmware) is written to without waiting.
+        self._in_flight = 0
+        self._counted = False
+        self._credit: asyncio.Event | None = None
 
     async def __aenter__(self) -> "UsbLink":
         self._loop = asyncio.get_running_loop()
@@ -59,6 +70,10 @@ class UsbLink:
         self._serial = serial.Serial(self.port, timeout=0)
         self._fd = self._serial.fileno()
         self._tx: asyncio.Queue[bytes] = asyncio.Queue()
+        # Writes can block while the display catches up; one thread of their own does them in order,
+        # rather than the event loop's shared pool growing a thread per waiting write.
+        self._write_thread = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="usb-write")
+        self._credit = asyncio.Event()
         self._writer = asyncio.create_task(self._write_loop())
         self._loop.add_reader(self._fd, self._on_readable)
         self._send(RESET, 0)
@@ -68,6 +83,7 @@ class UsbLink:
     async def __aexit__(self, *exc_info) -> None:
         self._fail(LinkClosed("link closed"))
         self._writer.cancel()
+        self._write_thread.shutdown(wait=False, cancel_futures=True)
 
     # -- sending -------------------------------------------------------------------------------
     def _send(self, frame_type: int, chan: int, payload: bytes = b"") -> None:
@@ -77,8 +93,16 @@ class UsbLink:
     async def _write_loop(self) -> None:
         while True:
             data = await self._tx.get()
+            while self._counted and self._in_flight + len(data) > WINDOW:
+                self._credit.clear()
+                try:
+                    await asyncio.wait_for(self._credit.wait(), CREDIT_TIMEOUT_S)
+                except asyncio.TimeoutError:
+                    self._fail(LinkClosed("the display stopped reading the USB port"))
+                    return
+            self._in_flight += len(data)
             try:
-                await self._loop.run_in_executor(None, self._serial.write, data)
+                await self._loop.run_in_executor(self._write_thread, self._serial.write, data)
             except (OSError, serial.SerialException) as error:
                 self._fail(error)
                 return
@@ -98,8 +122,17 @@ class UsbLink:
 
     def _dispatch(self, frame: Frame) -> None:
         channel = self._channels.get(frame.chan)
-        if frame.type == RESET:
+        if frame.type == CREDIT and len(frame.payload) == 2:
+            if not self._counted:
+                log.debug("Display counts what it reads: writing at most %d bytes ahead", WINDOW)
+            self._counted = True
+            self._in_flight = max(0, self._in_flight - int.from_bytes(frame.payload, "little"))
+            self._credit.set()
+        elif frame.type == RESET:
             log.info("Display reset the link")
+            # It restarted: whatever it hadn't read is gone with its buffer.
+            self._in_flight = 0
+            self._credit.set()
             for chan in list(self._channels):
                 self._remote_closed(chan)
         elif frame.type == OPENED and channel and not channel.opened.done():

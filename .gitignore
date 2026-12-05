@@ -75,5 +75,6 @@ companion/tests/validation-*.txt
 
 # Linux host process (linux/): its virtual environment and Python build output
 linux/.venv/
+linux/.venv-host/
 linux/*.egg-info/
 __pycache__/

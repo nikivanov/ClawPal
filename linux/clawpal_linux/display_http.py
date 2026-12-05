@@ -41,7 +41,11 @@ async def _request(link: UsbLink, auth: DeviceAuth, method: str, path: str, body
         lines += [f"{name}: {value}" for name, value in (headers or {}).items()]
         writer.write(("\r\n".join(lines) + "\r\n\r\n").encode() + (body or b""))
         await writer.drain()
-        return await asyncio.wait_for(_response(reader), TIMEOUT_S)
+        try:
+            return await asyncio.wait_for(_response(reader), TIMEOUT_S)
+        except (asyncio.IncompleteReadError, asyncio.LimitOverrunError) as error:
+            # The display closed the channel without an answer, or sent too much of one.
+            raise ConnectionError(f"{method} {path}: the display closed the connection without answering") from error
     finally:
         writer.close()
 
@@ -76,3 +80,8 @@ async def post_art(link: UsbLink, auth: DeviceAuth, art_id: int, size: int, pixe
     """POST /art: the album cover as `size` x `size` RGB565, little-endian (MusicContract.Rgb565)."""
     await request(link, auth, "POST", "/art", pixels, "application/octet-stream",
                   {"X-ClawPal-Art-Id": str(art_id), "X-ClawPal-Art-Size": str(size)})
+
+
+async def post_printer_camera(link: UsbLink, auth: DeviceAuth, printer_id: int, jpeg: bytes) -> None:
+    """POST /printer-camera: one printer's latest camera still, a small baseline JPEG."""
+    await request(link, auth, "POST", "/printer-camera", jpeg, "image/jpeg", {"X-ClawPal-Printer-Id": str(printer_id)})

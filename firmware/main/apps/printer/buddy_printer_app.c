@@ -32,7 +32,7 @@ static lv_obj_t *create(lv_obj_t *screen)
     return pa.page;
 }
 
-static void show(bool shown) { kit_visible(pa.page, shown); }
+static void show(bool shown) { kit_visible(pa.page, shown); buddy_printer_page_shown(shown); }
 
 /* ---- The print alert: a print the display watched finished, failed or paused ---- */
 

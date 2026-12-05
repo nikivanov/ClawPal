@@ -16,18 +16,22 @@ class FakeDisplay:
         self.decoder = frame.Decoder()
         self.frames = []
         self.refuse = False
+        self.read_bytes = 0  # encoded bytes taken from the port, as buddy_usb_link.c counts them
+        self.echo = True
         asyncio.get_running_loop().add_reader(master, self._on_read)
 
     def send(self, frame_type, chan, payload=b""):
         os.write(self.master, frame.encode(frame_type, chan, payload))
 
     def _on_read(self):
-        for f in self.decoder.feed(os.read(self.master, 4096)):
+        data = os.read(self.master, 4096)
+        self.read_bytes += len(data)
+        for f in self.decoder.feed(data):
             self.frames.append(f)
             if f.type == frame.OPEN:
                 ok = int.from_bytes(f.payload, "little") == 42171 and not self.refuse
                 self.send(frame.OPENED, f.chan, bytes([0 if ok else 1]))
-            elif f.type == frame.DATA:
+            elif f.type == frame.DATA and self.echo:
                 self.send(frame.DATA, f.chan, f.payload.upper())
             elif f.type == frame.DGRAM:
                 self.send(frame.DGRAM, 0, f.payload[:2] + b"pong:" + f.payload[2:])
@@ -73,6 +77,31 @@ class UsbLinkTests(unittest.IsolatedAsyncioTestCase):
             self.display.refuse = True
             with self.assertRaises(ConnectionRefusedError):
                 await link.open_channel(42171)
+
+    async def test_writes_wait_for_the_display_to_count_them(self):
+        async with UsbLink(os.ttyname(self.slave)) as link:
+            sock = await link.open_channel(42171)
+            await asyncio.sleep(0.1)
+            # Older firmware sends no CREDIT: nothing waits.
+            self.display.echo = False
+            sock.sendall(b"x" * 8000)
+            await asyncio.sleep(0.3)
+            self.assertGreater(self.display.read_bytes, 8000)
+            # Once the display counts, no more than the window may be outstanding.
+            self.display.send(frame.CREDIT, 0, self.display.read_bytes.to_bytes(2, "little"))
+            await asyncio.sleep(0.1)
+            counted = self.display.read_bytes
+            sock.sendall(b"y" * 20000)
+            await asyncio.sleep(0.3)
+            self.assertLessEqual(self.display.read_bytes - counted, frame.WINDOW)
+            self.assertGreater(self.display.read_bytes - counted, frame.WINDOW - 1100)
+            # Counting them back lets the rest through.
+            for _ in range(20):
+                self.display.send(frame.CREDIT, 0, (self.display.read_bytes - counted).to_bytes(2, "little"))
+                counted = self.display.read_bytes
+                await asyncio.sleep(0.05)
+            self.assertGreater(self.display.read_bytes, 28000)
+            sock.close()
 
     async def test_display_reset_ends_open_channels(self):
         async with UsbLink(os.ttyname(self.slave)) as link:

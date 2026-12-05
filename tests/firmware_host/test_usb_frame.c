@@ -60,6 +60,14 @@ static void usb_frame_checks(void)
     check(usb_feed(&decoder, encoded + 3, written - 3, &frame) == 0 && usb_feed(&decoder, encoded, written, &frame) == 1,
           "usb frame: a partial frame is dropped at its delimiter and the next one decodes");
 
+    {
+        const uint8_t credit[2] = {0x00, 0x04};
+        written = buddy_usb_encode(BUDDY_USB_CREDIT, 0, credit, sizeof(credit), encoded, sizeof(encoded));
+        buddy_usb_decoder_init(&decoder);
+        check(written > 0 && usb_feed(&decoder, encoded, written, &frame) == 1 && frame.type == BUDDY_USB_CREDIT &&
+              frame.length == 2 && frame.payload[1] == 0x04 && buddy_usb_encode(8, 0, NULL, 0, encoded, sizeof(encoded)) == 0,
+              "usb frame: CREDIT counts bytes back; the next type is still refused");
+    }
     memset(payload, 0x41, sizeof(payload));
     check(buddy_usb_encode(BUDDY_USB_DATA, 0, payload, BUDDY_USB_MAX_PAYLOAD + 1, encoded, sizeof(encoded)) == 0 &&
           buddy_usb_encode(9, 0, NULL, 0, encoded, sizeof(encoded)) == 0 &&

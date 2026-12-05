@@ -93,6 +93,48 @@ def load_apps(path: Path = DEFAULT_PATH) -> tuple[list[str] | None, list[str] | 
     return lists[0], lists[1]
 
 
+def load_printers(path: Path = DEFAULT_PATH):
+    """(alerts on, the saved Bambu printers); printers that don't check out are left out."""
+    from .printers import MAX_PRINTERS, PrinterConfig, valid_access_code, valid_host, valid_serial
+    try:
+        values = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True, []
+    printers = []
+    for entry in values.get("printers") or []:
+        try:
+            printer = PrinterConfig(int(entry["id"]), str(entry["name"]), str(entry["host"]), str(entry["serial"]),
+                                    str(entry["access_code"]), entry.get("pin") or None)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if (1 <= printer.id <= 255 and printer.name.strip() and valid_host(printer.host) and valid_serial(printer.serial)
+                and valid_access_code(printer.access_code) and all(p.id != printer.id for p in printers)):
+            printers.append(printer)
+    return values.get("printer_alerts") is not False, printers[:MAX_PRINTERS]
+
+
+def printer_camera(path: Path = DEFAULT_PATH) -> bool:
+    """Whether to send the display printers' camera stills (on unless switched off)."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("printer_camera") is not False
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+def save_printers(printers, path: Path = DEFAULT_PATH) -> None:
+    save_value("printers", [{"id": p.id, "name": p.name, "host": p.host, "serial": p.serial,
+                             "access_code": p.access_code, "pin": p.pin} for p in printers] or None, path)
+
+
+def save_printer_pin(printer_id: int, pin: str, path: Path = DEFAULT_PATH) -> None:
+    """Keeps a newly learned certificate pin, only for a printer that hasn't got one yet."""
+    _, printers = load_printers(path)
+    for printer in printers:
+        if printer.id == printer_id and not printer.pin:
+            printer.pin = pin
+            save_printers(printers, path)
+
+
 def save_value(key: str, value, path: Path = DEFAULT_PATH) -> None:
     """Sets (or with None, removes) one top-level value, keeping everything else in the file."""
     _update(path, lambda values: values.pop(key, None) if value is None else values.__setitem__(key, value))

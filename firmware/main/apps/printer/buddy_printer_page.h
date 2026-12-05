@@ -8,6 +8,10 @@
 lv_obj_t *buddy_printer_page_create(lv_obj_t *parent);
 /* `connected` is false while the PC is offline or its telemetry is stale. */
 void buddy_printer_page_update(const buddy_printers_t *printers, bool connected);
+/* The page shows or hides; hiding closes a full-screen camera still. */
+void buddy_printer_page_shown(bool shown);
+/* A new camera still arrived for printer `id` (buddy_printer_camera.c). */
+void buddy_printer_page_camera_changed(uint8_t id);
 /* Shows the printer with this id, such as the one an alert named. */
 void buddy_printer_page_show(uint8_t id);
 /* The page's pixel printer, 48 x 48 cells of `scale` pixels from (x, y), in `printer`'s state;
