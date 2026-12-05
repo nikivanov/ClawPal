@@ -69,7 +69,9 @@ class UsbLink:
         self.closed: asyncio.Future[BaseException] = self._loop.create_future()
         # pyserial's defaults leave DTR and RTS asserted, as the kernel set them. Lowering DTR while RTS
         # is up resets the display, and toggling both enters its download mode (that is how esptool works).
-        self._serial = serial.Serial(self.port, timeout=0)
+        # Exclusive: a second host (in the dev container, say, beside the service) waits for the port
+        # instead of mixing its frames into this one's.
+        self._serial = serial.Serial(self.port, timeout=0, exclusive=True)
         self._fd = self._serial.fileno()
         self._tx: asyncio.Queue[bytes] = asyncio.Queue()
         # Writes can block while the display catches up; one thread of their own does them in order,

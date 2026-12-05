@@ -50,9 +50,27 @@ docker run --rm -v clawpal-config:/c alpine cat /c/linux.json > ~/.config/clawpa
 chmod 600 ~/.config/clawpal/linux.json
 ```
 
-Only one process can hold the display's USB port, so stop the host in the container first. From then on
-the two configs are separate copies. Claude Code's hooks and session files are in `~/.claude`, which is
-the same folder on the PC and in the container, so nothing changes there.
+Only one process can hold the display's USB port (a second host waits for it, and says so once), so
+stop the host in the container first. From then on the two configs are separate copies. Claude Code's
+hooks and session files are in `~/.claude`, which is the same folder on the PC and in the container, so
+nothing changes there.
+
+### As a service
+
+To have the host start with your session and come back if it crashes, install it as a systemd user
+service, on the PC (not in the container):
+
+```sh
+scripts/start.sh service install          # writes ~/.config/systemd/user/clawpal.service, enables and starts it
+journalctl --user -u clawpal -f           # its log (-p warning for problems only)
+systemctl --user stop clawpal             # before flashing the display or writing its settings
+systemctl --user start clawpal            # afterwards (or just log in again)
+scripts/start.sh service remove           # stop it and remove the unit
+```
+
+The service runs `scripts/start.sh` from this checkout, so updating the repository updates it (restart it
+to pick up changes). With the display unplugged it waits quietly; the printers stay connected so their
+state is ready, and their cameras pause until a display is there to show them.
 
 ## Media
 

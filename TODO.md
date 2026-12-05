@@ -28,12 +28,14 @@ a `403` waiting for confirmation) now read and drop a body of up to 128 KB first
 USB link passes on what the server answered before it closed, and the host stops sending a body on a
 channel the display has closed. Checked on the board: 13 minutes, about 78 camera stills, no failures.
 
-## 3. Run the Linux host as a daemon
+## 3. ~~Run the Linux host as a daemon~~ (done 2026-12-05)
 
-Start it with the session and restart it when it stops, for example a systemd user service running
-`scripts/start.sh`, plus a way to see its log (`journalctl --user -u ...`). It needs the user's session for
-D-Bus (media) and access to the display's USB port. Decide what it does while the display is unplugged
-(it already waits for it).
+`scripts/start.sh service install` on the PC writes a systemd user unit (`clawpal.service`) that runs
+`scripts/start.sh`, starts with the session (which has the session D-Bus for media and the user's
+access to the USB port) and restarts after a crash; `service remove` takes it away. It logs to the
+journal with syslog priorities (`journalctl --user -u clawpal -p warning`) and stops cleanly on SIGTERM.
+With the display unplugged it waits and logs that once; printers stay connected, cameras pause. The
+port is opened exclusively, so a second host waits instead of mixing frames. See linux/README.md.
 
 ## 4. Delete everything this fork no longer uses
 

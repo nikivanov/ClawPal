@@ -436,7 +436,9 @@ class BambuWorker:
 
 class Printers:
     """One worker per saved printer; `sample()` gives the `printer` object, or None with no printer saved.
-    Printers added or removed with `clawpal-linux printer` are picked up within a few seconds."""
+    Printers added or removed with `clawpal-linux printer` are picked up within a few seconds. Printers
+    stay connected while no display is (their state is ready when one comes); cameras grab only while
+    `watching`."""
 
     def __init__(self, load, save_pin, camera: bool = True) -> None:
         self._load, self._save_pin, self._camera = load, save_pin, camera
@@ -444,6 +446,7 @@ class Printers:
         self._cameras: dict[int, tuple[Camera, asyncio.Task]] = {}
         self._alerts = True
         self._checked = 0.0
+        self.watching = False
 
     def close(self) -> None:
         for _, task, _ in self._workers.values():
@@ -474,7 +477,7 @@ class Printers:
                 key = (config.name, config.host, config.serial, config.access_code)
                 self._workers[config.id] = (worker, asyncio.create_task(worker.run()), key)
                 if self._camera:
-                    camera = Camera(worker)
+                    camera = Camera(worker, wanted=lambda: self.watching)
                     self._cameras[config.id] = (camera, asyncio.create_task(camera.run()))
 
     def sample(self) -> dict | None:
@@ -635,10 +638,11 @@ _GRABBER = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_pref
 
 
 class Camera:
-    """Keeps the latest still of one printer while it is online. `seq` grows with each new still."""
+    """Keeps the latest still of one printer while it is online and `wanted()` (a display is connected
+    to show it). `seq` grows with each new still."""
 
-    def __init__(self, worker: BambuWorker, grab=grab_still) -> None:
-        self.worker, self._grab = worker, grab
+    def __init__(self, worker: BambuWorker, grab=grab_still, wanted=lambda: True) -> None:
+        self.worker, self._grab, self._wanted = worker, grab, wanted
         self.still: bytes | None = None
         self.seq = 0
 
@@ -648,6 +652,12 @@ class Camera:
             config, status = self.worker.config, self.worker.status
             if not (self.worker.link == "online" and status.state != "offline" and config.pin):
                 failures = 0
+                await asyncio.sleep(2)
+                continue
+            if not self._wanted():
+                # Nobody to show it to: no grabbing (half the host's CPU), and no old still for the next
+                # display to take for a new one.
+                self.still = None
                 await asyncio.sleep(2)
                 continue
             started = time.monotonic()

@@ -13,7 +13,7 @@ BRIDGE = Path(bridge.__file__).resolve()
 
 
 def event(name, **extra):
-    return {"session_id": "abc-123", "hook_event_name": name, "cwd": "/home/me/git/ClawPal", **extra}
+    return {"session_id": "abc-123", "hook_event_name": name, "cwd": "/srv/git/ClawPal", **extra}
 
 
 class ObserveTests(unittest.TestCase):

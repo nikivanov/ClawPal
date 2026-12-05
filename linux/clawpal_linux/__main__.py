@@ -18,6 +18,7 @@ import asyncio
 import logging
 import math
 import os
+import signal
 import sys
 import time
 from pathlib import Path
@@ -33,6 +34,7 @@ from . import claude_bridge
 from .claude import Claude
 from .media import Media
 from . import printers as bambu
+from . import service
 from .metrics import Metrics
 from .protocol import (MONITOR_PORT, encode_stats,
                        parse_acknowledgement, parse_control)
@@ -221,17 +223,30 @@ async def run(port: str | None, config_path: Path, claude_live_limits: bool = Fa
     printers.sample()
     log.info("Claude Code: %s%s", "connected" if claude_bridge.connected() else
              "not connected (run: clawpal-linux claude connect)", ", live limits on" if claude_live_limits else "")
+    # systemd stops a service with SIGTERM: end like Ctrl+C, closing the printers and the port.
+    asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
     retry = 1
+    problem = ""
+
+    def note(text: str, level: int = logging.INFO) -> None:
+        # The host may wait for hours (a service with the display unplugged): each state is logged once.
+        nonlocal problem
+        if text != problem:
+            log.log(level, "%s", text)
+            problem = text
+
     try:
         while True:
             device = port or find_display_port()
             if not device:
-                log.info("Waiting for the display on USB")
+                note("Waiting for the display on USB")
                 await asyncio.sleep(2)
                 continue
             try:
                 async with UsbLink(device) as link:
+                    problem = ""
                     while not link.closed.done():
+                        printers.watching = True
                         try:
                             await monitor_session(link, metrics, media, claude, printers, config_path)
                         except (OSError, ConnectionError, WebSocketException, asyncio.TimeoutError) as error:
@@ -242,8 +257,10 @@ async def run(port: str | None, config_path: Path, claude_live_limits: bool = Fa
                             retry = min(retry * 2, 10)
                         else:
                             retry = 1
+                        finally:
+                            printers.watching = False
             except (OSError, LinkClosed) as error:
-                log.warning("USB port %s unavailable: %s", device, error)
+                note(f"USB port {device} unavailable: {error}", logging.WARNING)
             await asyncio.sleep(retry)
             retry = min(retry * 2, 10)
     finally:
@@ -421,6 +438,21 @@ def claude_command(args: argparse.Namespace) -> None:
         sys.exit(f"Claude Code settings unchanged: {error}")
 
 
+def service_command(args: argparse.Namespace) -> None:
+    try:
+        if args.action == "install":
+            path = service.install()
+            print(f"Installed {path} and started it; it starts with your session from now on.\n"
+                  f"  log:     journalctl --user -u {service.NAME} -f\n"
+                  f"  stop:    systemctl --user stop {service.NAME}   (before flashing the display)\n"
+                  f"  remove:  scripts/start.sh service remove")
+        else:
+            path = service.remove()
+            print(f"Stopped and removed {path}" if path else "The service wasn't installed")
+    except service.ServiceError as error:
+        sys.exit(str(error))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="clawpal-linux", description="Feed the ClawPal display over its USB port.")
     parser.add_argument("--port", help="the display's USB serial port (default: the first Espressif device)")
@@ -442,6 +474,8 @@ def main() -> None:
     printer.add_argument("args", nargs="*", help="add: NAME HOST SERIAL; remove: NAME; alerts: on|off")
     printer.add_argument("--code", help="the LAN access code (asked for when left out)")
     printer.add_argument("--seconds", type=float, default=6, help="find: how long to listen")
+    daemon = commands.add_parser("service", help="run the host as a systemd user service (start with the session)")
+    daemon.add_argument("action", choices=["install", "remove"])
     agent = commands.add_parser("claude", help="connect Claude Code to the display's Claude app")
     agent.add_argument("action", choices=["connect", "disconnect", "status", "limits"])
     agent.add_argument("value", nargs="?", choices=["on", "off"], help="for limits: read live account limits or not")
@@ -472,15 +506,24 @@ def main() -> None:
         except host_config.ConfigError as error:
             sys.exit(str(error))
         return
-    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    if args.command == "service":
+        service_command(args)
+        return
+    level = logging.DEBUG if args.verbose else logging.INFO
+    if service.under_journal():
+        handler = logging.StreamHandler()
+        handler.setFormatter(service.JournalFormatter())
+        logging.basicConfig(level=level, handlers=[handler])
+    else:
+        logging.basicConfig(level=level, format="%(asctime)s %(levelname)s %(message)s")
     try:
         settings = host_config.load(args.config)
     except host_config.ConfigError as error:
         sys.exit(str(error))
     try:
         asyncio.run(run(args.port or settings.port, args.config, settings.claude_live_limits))
-    except KeyboardInterrupt:
-        pass
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        pass  # Ctrl+C, or systemd stopping the service (SIGTERM)
 
 
 if __name__ == "__main__":

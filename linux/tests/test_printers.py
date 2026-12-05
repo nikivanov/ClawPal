@@ -146,6 +146,31 @@ class CameraTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(camera.still.startswith(b"jpeg"))
         self.assertTrue(all("12345678" not in line for line in logs.output))
 
+    async def test_no_grabs_without_a_display(self):
+        # The host may run for hours with the display unplugged: the camera waits, and drops its last
+        # still so the next display doesn't take an old one for new.
+        config = PrinterConfig(1, "P1S", "192.168.1.50", SERIAL, "12345678", "aa" * 32)
+        worker = BambuWorker(config)
+        worker.link, worker.status = "online", printers.PrintStatus("idle")
+        calls, watching = [], [False]
+        camera = printers.Camera(worker, lambda *args: calls.append(1) or b"jpeg", wanted=lambda: watching[0])
+        camera.still = b"old"
+        with unittest.mock.patch.object(printers, "CAMERA_EVERY_S", 0.05):
+            task = asyncio.create_task(camera.run())
+            await asyncio.sleep(0.2)
+            self.assertEqual((calls, camera.still), ([], None))
+            watching[0] = True
+            for _ in range(40):
+                if camera.seq:
+                    break
+                await asyncio.sleep(0.05)
+            task.cancel()
+        self.assertEqual(camera.still, b"jpeg")
+
+    def test_printers_watch_only_while_told(self):
+        group = printers.Printers(lambda: (True, []), lambda *args: None)
+        self.assertFalse(group.watching)
+
 
 @unittest.skipUnless(shutil.which("openssl"), "needs openssl for the fake printer's certificate")
 class FakePrinterTests(unittest.IsolatedAsyncioTestCase):

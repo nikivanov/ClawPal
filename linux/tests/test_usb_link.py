@@ -118,6 +118,13 @@ class UsbLinkTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse([f for f in self.display.frames if f.type == frame.DATA and f.chan == chan],
                              "nothing more is sent on a channel the display closed")
 
+    async def test_a_second_host_cannot_share_the_port(self):
+        # The service and a host started by hand (or in the dev container) would mix their frames.
+        async with UsbLink(os.ttyname(self.slave)):
+            with self.assertRaises(OSError):
+                async with UsbLink(os.ttyname(self.slave)):
+                    pass
+
     async def test_display_reset_ends_open_channels(self):
         async with UsbLink(os.ttyname(self.slave)) as link:
             sock = await link.open_channel(42171)
