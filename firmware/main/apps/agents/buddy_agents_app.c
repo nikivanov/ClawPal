@@ -52,6 +52,9 @@ static struct {
     kit_prompt_t alert;
     buddy_app_t alert_app;
     char alert_key[112], alert_dismissed[112];
+    /* Instead of the alert when the PC can't bring the window forward: a read-only banner. */
+    lv_obj_t *banner, *banner_eyebrow, *banner_detail;
+    char banner_key[112];
 } ag;
 
 
@@ -611,6 +614,47 @@ static void alert_clicked(lv_event_t *event)
     if (focus && buddy_ui_env()->send) buddy_ui_env()->send("focus", (uint32_t)app);
 }
 
+/* Across the top of any app while a task waits and the PC can't show its window: who is waiting and
+ * for what, nothing to tap. It goes when the task stops waiting. */
+static void refresh_banner(buddy_app_t app, const buddy_codex_task_t *task, const char *key, const char *asked)
+{
+    if (!task) {
+        if (ag.banner_key[0]) { ag.banner_key[0] = 0; kit_visible(ag.banner, false); }
+        return;
+    }
+    const agent_copy_t *copy = app == BUDDY_APP_CLAUDE ? &claude_copy : &codex_copy;
+    /* As tall as the pages' headers, which it covers whole; one line on the smallest screen. */
+    const bool tiny = BOARD_DISPLAY_HEIGHT < 400;
+    const int w = BOARD_DISPLAY_WIDTH, margin = w >= 800 ? 28 : 12, h = w >= 800 ? 85 : tiny ? 34 : 56;
+    if (!ag.banner) {
+        ag.banner = kit_box(ag.screen, 0, 0, w, h);
+        lv_obj_set_style_bg_color(ag.banner, kit_color(BUDDY_COLOR_SURFACE), 0);
+        lv_obj_set_style_bg_opa(ag.banner, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_side(ag.banner, LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_border_width(ag.banner, 2, 0);
+        ag.banner_eyebrow = kit_text(ag.banner, "", margin, h / 2 - 25, w - 2 * margin, &buddy_language_font_16, C_ACCENT);
+        ag.banner_detail = kit_text(ag.banner, "", margin, tiny ? 7 : h / 2 - 2, w - 2 * margin,
+                                    tiny ? &buddy_language_font_16 : &buddy_language_font_20, C_TEXT);
+        kit_visible(ag.banner_eyebrow, !tiny);
+        kit_visible(ag.banner, false);
+    }
+    char detail[192];
+    const char *needs = BT(app == BUDDY_APP_CLAUDE ? BT_CLAUDE_CODE_NEEDS_YOU : BT_CODEX_NEEDS_YOU);
+    if (tiny) snprintf(detail, sizeof(detail), "%s  ·  %s", needs, task->title[0] ? task->title : task->project);
+    else snprintf(detail, sizeof(detail), "%s%s%s  ·  %s", task->title[0] ? task->title : BT(BT_IT_IS_WAITING_FOR_YOUR_PERMISSION_OR_ANSWER),
+                  task->project[0] ? "  ·  " : "", task->project, asked);
+    kit_set_label(ag.banner_detail, detail);
+    if (strcmp(key, ag.banner_key) == 0) return;
+    bool appearing = !ag.banner_key[0];
+    snprintf(ag.banner_key, sizeof(ag.banner_key), "%s", key);
+    kit_set_label(ag.banner_eyebrow, needs);
+    lv_obj_set_style_text_color(ag.banner_eyebrow, kit_color(copy->accent), 0);
+    lv_obj_set_style_border_color(ag.banner, kit_color(copy->accent), 0);
+    /* Over the open app's header, but under anything raised after it (approvals, installs). */
+    if (appearing) lv_obj_move_foreground(ag.banner);
+    kit_visible(ag.banner, true);
+}
+
 /* Shows the alert over any app while a task waits; the first tap is the user's choice. */
 static void refresh_alert(void)
 {
@@ -624,12 +668,15 @@ static void refresh_alert(void)
     if (task) snprintf(key, sizeof(key), "%d|%.63s|%.31s", (int)app, task->title, task->project);
     if (!task || strcmp(key, ag.alert_dismissed) != 0) ag.alert_dismissed[0] = 0;
     bool show = task && !ag.alert_dismissed[0] && buddy_ui_env()->connection != BUDDY_PROVISIONING;
-    if (!show) {
+    const buddy_codex_t *agent = app == BUDDY_APP_CLAUDE ? agents[0] : agents[1];
+    bool banner = show && !agent->can_focus;
+    char asked[40] = "";
+    if (task) ago_text(asked, sizeof(asked), task->age_s);
+    refresh_banner(app, banner ? task : NULL, key, asked);
+    if (!show || banner) {
         if (ag.alert_key[0]) { ag.alert_key[0] = 0; kit_visible(ag.alert.page, false); buddy_ui_alert_hidden(ag.alert.page); }
         return;
     }
-    char asked[40];
-    ago_text(asked, sizeof(asked), task->age_s);
     if (strcmp(key, ag.alert_key) == 0) {
         kit_set_label(ag.alert.values[ag.alert.rows - 1], asked);
         return;
@@ -809,7 +856,7 @@ buddy_agent_app_state_t buddy_agent_app_state(buddy_app_t app)
         .tasks_available = agent_tasks_available(data), .tasks_stale = agent_tasks_stale(data) };
 }
 
-bool buddy_agent_app_needs_you(void) { return ag.alert_key[0] != 0; }
+bool buddy_agent_app_needs_you(void) { return ag.alert_key[0] != 0 || ag.banner_key[0] != 0; }
 
 /* ---- Codex ---- */
 static lv_obj_t *codex_create(lv_obj_t *screen) { ag.screen = screen; create_codex_page(); return ag.codex.page; }

@@ -152,6 +152,7 @@ The ones that matter for commands:
 | `music` | `can_play_pause`, `can_next`, `can_previous`, `can_shuffle`, `can_repeat`, `can_seek`, `can_volume` | Which media commands the display may send now |
 | `music` | `control_id`, `control_ok`, `control_error` | The result of the latest command, whatever its kind |
 | `mixer.channels[]` | `id`, `kind` (0 output, 1 microphone, 2 Windows' sounds, 3 app), `name`, `volume` (0–100), `muted`, `color` | The Audio app's faders. Output is always `id` 0 and microphone `id` 1 |
+| `codex`, `claude` | `focus` (boolean, missing means `true`) | Whether the PC can bring that app's window forward. With `false` (the Linux host) a waiting task shows a read-only banner instead of the Show on PC prompt |
 | `shortcuts` | `rev`, `on` | The Shortcuts deck the PC means, and which toggle tiles are lit (one bit per slot) |
 | `music.lyrics` | `id`, `state`, `anchor`, `pos_ms`, `at_ms`, `playing` | Synced lyrics, present only while they're switched on in the PC app. See [Synced lyrics](#synced-lyrics) |
 | `printer` | `alerts`, `printers[]` | The Printer app's 3D printers (below). Nothing on the display acts on a printer |

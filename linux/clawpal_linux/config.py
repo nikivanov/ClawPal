@@ -24,6 +24,7 @@ class ConfigError(Exception):
 class Config:
     token: str
     port: str | None
+    claude_live_limits: bool = False
 
 
 def load(path: Path = DEFAULT_PATH) -> Config:
@@ -37,7 +38,7 @@ def load(path: Path = DEFAULT_PATH) -> Config:
     if not is_lower_hex(token, 64):
         raise ConfigError(f"No pairing token in {path}. Pair the display over USB first:\n"
                           "  python scripts/write-display-settings.py --port /dev/ttyACM0")
-    return Config(token, values.get("port"))
+    return Config(token, values.get("port"), values.get("claude_live_limits") is True)
 
 
 def load_location(path: Path = DEFAULT_PATH) -> Place | None:
@@ -51,19 +52,67 @@ def load_location(path: Path = DEFAULT_PATH) -> Place | None:
     return place if place.name.strip() and valid_coordinates(place.latitude, place.longitude) else None
 
 
+# The display's apps (firmware/main/ui/buddy_apps.c); Home is always there and isn't listed.
+APP_KEYS = ("pc_monitor", "clock", "music", "timer", "codex", "weather", "claude", "shortcuts", "audio", "printer",
+            "pins", "wifi")
+HOME_SLOTS = 5
+
+
+def check_apps(home_order: list[str] | None, apps_off: list[str] | None) -> None:
+    """Raises ConfigError for lists the display would refuse (buddy_settings.c, parse_apps)."""
+    for name, keys in (("home", home_order), ("apps off", apps_off)):
+        if keys is None:
+            continue
+        unknown = [key for key in keys if key not in APP_KEYS]
+        if unknown:
+            raise ConfigError(f"Unknown app{'s' if len(unknown) > 1 else ''} for {name}: {', '.join(unknown)} "
+                              f"(apps: {', '.join(APP_KEYS)})")
+        if len(set(keys)) != len(keys):
+            raise ConfigError(f"An app is listed twice for {name}")
+    if home_order is not None and len(home_order) > HOME_SLOTS:
+        raise ConfigError(f"Home has room for {HOME_SLOTS} apps")
+    clash = set(home_order or []) & set(apps_off or [])
+    if clash:
+        raise ConfigError(f"Switched-off apps can't be on Home: {', '.join(sorted(clash))}")
+
+
+def load_apps(path: Path = DEFAULT_PATH) -> tuple[list[str] | None, list[str] | None]:
+    """Home's apps in order and the apps switched off, each None when this PC leaves it to the display."""
+    try:
+        values = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None, None
+    lists = []
+    for key in ("home_order", "apps_off"):
+        value = values.get(key)
+        lists.append(list(value) if isinstance(value, list) and all(isinstance(k, str) for k in value) else None)
+    try:
+        check_apps(*lists)
+    except ConfigError:
+        return None, None
+    return lists[0], lists[1]
+
+
+def save_value(key: str, value, path: Path = DEFAULT_PATH) -> None:
+    """Sets (or with None, removes) one top-level value, keeping everything else in the file."""
+    _update(path, lambda values: values.pop(key, None) if value is None else values.__setitem__(key, value))
+
+
 def save_location(place: Place | None, path: Path = DEFAULT_PATH) -> None:
     """Sets (or with None, clears) the place, keeping everything else in the file."""
+    location = None if place is None else {"name": place.name, "latitude": place.latitude, "longitude": place.longitude,
+                                           "region": place.region, "country": place.country}
+    save_value("location", location, path)
+
+
+def _update(path: Path, change) -> None:
     try:
         values = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         values = {}
     except (OSError, ValueError) as error:
         raise ConfigError(f"{path}: {error}") from error
-    if place is None:
-        values.pop("location", None)
-    else:
-        values["location"] = {"name": place.name, "latitude": place.latitude, "longitude": place.longitude,
-                              "region": place.region, "country": place.country}
+    change(values)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(values, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

@@ -44,6 +44,29 @@ volume to 0 and back). A playing player wins, the latest to start first (`clawpa
 a session D-Bus the display shows that this PC doesn't offer media. In the devcontainer that needs the
 host's bus socket and `--security-opt=apparmor=unconfined`, both in `.devcontainer/devcontainer.json`.
 
+## Claude Code
+
+```sh
+scripts/start.sh claude connect          # hooks and a status-line wrapper in ~/.claude/settings.json
+scripts/start.sh claude limits on        # optional: live account limits (restart the host)
+scripts/start.sh claude status | disconnect
+```
+
+`connect` adds ClawPal's hooks and wraps the status line, keeping your own (the wrapped status line
+still runs and shows); `disconnect` removes only ClawPal's entries and gives your status line back.
+Each hook runs `clawpal_linux/claude_bridge.py` (standard library only), which keeps one small file per
+session in `~/.claude/clawpal/sessions/`: its name, project folder name, state and the quota windows
+Claude Code reports. Prompts, transcripts and tool arguments are never kept. Because the files live in
+Claude Code's own folder, sessions on the PC and in a devcontainer that mounts `~/.claude` both reach
+the host. The Claude app shows up to three sessions and the 5-hour and weekly limits; a session waiting
+for an answer puts a read-only "Claude Code needs you" banner over the display (this host can't bring
+the window forward, so there is no Show on PC button).
+
+Live limits are off by default. When on, the host reads Claude Code's sign-in
+(`~/.claude/.credentials.json`) and asks `api.anthropic.com/api/oauth/usage` (undocumented, the same
+one the Windows app and Claude Desktop use) at most once a minute; the token goes nowhere else and is
+never saved or logged.
+
 ## Tests
 
 ```sh

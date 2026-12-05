@@ -295,6 +295,7 @@ static void base_stats(void)
     /* Codex: reported account usage windows only. */
     buddy_codex_t *codex = &stats.codex;
     codex->running = true; codex->available = true; snprintf(codex->status, sizeof(codex->status), "live");
+    codex->can_focus = true;  /* as from the Windows app, which sends no `focus` */
     codex->age_s = 20;
     codex->primary = (buddy_codex_window_t){ .available = true, .remaining_percent = 72.0f, .window_minutes = 300,
         .resets_at = (uint32_t)(FILM_EPOCH + 2 * 3600 + 41 * 60) };
@@ -303,6 +304,7 @@ static void base_stats(void)
     /* Claude Code: status-line quota windows plus recorded local sessions. */
     buddy_codex_t *claude = &stats.claude;
     claude->running = true; claude->available = true; snprintf(claude->status, sizeof(claude->status), "ready");
+    claude->can_focus = true;
     claude->age_s = 12;
     claude->primary = (buddy_codex_window_t){ .available = true, .remaining_percent = 64.0f, .window_minutes = 300,
         .resets_at = (uint32_t)(FILM_EPOCH + 3 * 3600 + 6 * 60) };

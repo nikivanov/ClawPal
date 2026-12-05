@@ -7,6 +7,8 @@ place saved with the `location` command.
     python -m clawpal_linux [--port /dev/ttyACM0] [--config ~/.config/clawpal/linux.json] [-v]
     python -m clawpal_linux location "Kraków"        (search, choose, save; the running host sends it)
     python -m clawpal_linux location                 (show the saved place)
+    python -m clawpal_linux claude connect           (Claude Code's hooks and status line feed the Claude app)
+    python -m clawpal_linux claude disconnect | status | limits on|off
 """
 from __future__ import annotations
 
@@ -27,6 +29,8 @@ from .auth import DeviceAuth
 from .clock import host_clock
 from .display_http import DisplayError, get_settings, post_art, save_settings
 from . import location as places
+from . import claude_bridge
+from .claude import Claude
 from .media import Media
 from .metrics import Metrics
 from .protocol import (DISCOVERY_PORT, MONITOR_PORT, Endpoint, discovery_request, encode_stats, new_nonce,
@@ -57,11 +61,17 @@ async def discover(link: UsbLink, token: str) -> Endpoint:
 
 
 def wanted_settings(config_path: Path) -> dict[str, object]:
-    """What the display's settings should say: this PC's clock, and the saved place when there is one."""
+    """What the display's settings should say: this PC's clock, the saved place, and Home's apps and the
+    apps switched off when they are set here."""
     wanted = host_clock()
     place = host_config.load_location(config_path)
     if place:
         wanted |= place.settings()
+    home_order, apps_off = host_config.load_apps(config_path)
+    if home_order is not None:
+        wanted["home_order"] = home_order
+    if apps_off is not None:
+        wanted["apps_off"] = apps_off
     return wanted
 
 
@@ -80,7 +90,11 @@ async def sync_settings(link: UsbLink, auth: DeviceAuth, wanted: dict[str, objec
         settings = await get_settings(link, auth)
         changes = {key: value for key, value in wanted.items() if differs(settings.get(key), value)}
         if changes:
-            await save_settings(link, auth, settings | changes)
+            merged = settings | changes
+            # The display refuses a switched-off app on Home, so one switched off here leaves Home too.
+            if isinstance(merged.get("home_order"), list) and isinstance(merged.get("apps_off"), list):
+                merged["home_order"] = [key for key in merged["home_order"] if key not in merged["apps_off"]]
+            await save_settings(link, auth, merged)
             log.info("Display settings updated: %s",
                      ", ".join(f"{key} {settings.get(key)!r} -> {value!r}" for key, value in changes.items()))
         return True
@@ -89,7 +103,8 @@ async def sync_settings(link: UsbLink, auth: DeviceAuth, wanted: dict[str, objec
         return False
 
 
-async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Media, config_path: Path) -> None:
+async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Media, claude: Claude,
+                          config_path: Path) -> None:
     endpoint = await discover(link, token)
     auth = DeviceAuth(token, endpoint.challenge)
     # Before the WebSocket, so its requests' counters stay in order; then once a minute if the PC's clock
@@ -145,6 +160,9 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Me
                 music = await media.sample()
                 if music is not None:
                     stats["music"] = music
+                agents = claude.sample()
+                if agents is not None:
+                    stats["claude"] = agents
                 await socket.send(encode_stats(stats))
                 # The cover goes up once the frame naming it has gone out, one at a time.
                 if art_task and art_task.done():
@@ -174,12 +192,15 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Me
                     task.cancel()
 
 
-async def run(port: str | None, token: str, config_path: Path) -> None:
+async def run(port: str | None, token: str, config_path: Path, claude_live_limits: bool = False) -> None:
     metrics = Metrics()
     log.info("GPU source: %s", metrics.gpu_source)
     media = Media()
     if await media.start():
         log.info("Media: MPRIS players on the session D-Bus")
+    claude = Claude(claude_live_limits)
+    log.info("Claude Code: %s%s", "connected" if claude_bridge.connected() else
+             "not connected (run: clawpal-linux claude connect)", ", live limits on" if claude_live_limits else "")
     retry = 1
     try:
         while True:
@@ -192,7 +213,7 @@ async def run(port: str | None, token: str, config_path: Path) -> None:
                 async with UsbLink(device) as link:
                     while not link.closed.done():
                         try:
-                            await monitor_session(link, token, metrics, media, config_path)
+                            await monitor_session(link, token, metrics, media, claude, config_path)
                         except (OSError, ConnectionError, WebSocketException, asyncio.TimeoutError) as error:
                             if link.closed.done():
                                 break
@@ -208,6 +229,7 @@ async def run(port: str | None, token: str, config_path: Path) -> None:
     finally:
         metrics.close()
         media.close()
+        claude.close()
 
 
 def choose(found: list[places.Place], pick: int | None) -> places.Place | None:
@@ -256,6 +278,59 @@ def location_command(args: argparse.Namespace) -> None:
     print(f"Saved {place.label()}. The running host gives it to the display within a minute.")
 
 
+def apps_command(args: argparse.Namespace) -> None:
+    """`home` and `apps`: Home's rows and the apps switched off, kept here and given to the display."""
+    home_order, apps_off = host_config.load_apps(args.config)
+    if args.command == "home":
+        if not args.keys:
+            print("Home: " + (", ".join(home_order) if home_order is not None else "as the display has it"))
+            return
+        home_order = list(args.keys)
+        # Putting an app on Home switches it back on.
+        if apps_off is not None:
+            apps_off = [key for key in apps_off if key not in home_order]
+    elif args.action is None:
+        print("Switched off: " + (", ".join(apps_off) or "none" if apps_off is not None else "as the display has it"))
+        return
+    elif args.action == "off":
+        apps_off = list(dict.fromkeys((apps_off or []) + args.keys))
+        if home_order is not None:
+            home_order = [key for key in home_order if key not in args.keys]
+    else:
+        apps_off = [key for key in (apps_off or []) if key not in args.keys]
+    host_config.check_apps(home_order, apps_off)
+    host_config.save_value("home_order", home_order, args.config)
+    host_config.save_value("apps_off", apps_off, args.config)
+    print(f"Home: {', '.join(home_order) if home_order is not None else 'as the display has it'}. "
+          f"Switched off: {', '.join(apps_off) or 'none' if apps_off is not None else 'as the display has it'}. "
+          "The running host gives it to the display within a minute.")
+
+
+def claude_command(args: argparse.Namespace) -> None:
+    try:
+        if args.action == "connect":
+            changed = claude_bridge.connect()
+            print("Claude Code connected: its hooks and status line now feed the display's Claude app."
+                  if changed else "Claude Code was already connected.")
+            print("Restart running Claude Code sessions to pick up the hooks.")
+        elif args.action == "disconnect":
+            changed = claude_bridge.disconnect()
+            print("Claude Code disconnected; its own status line is back." if changed else "Claude Code wasn't connected.")
+        elif args.action == "limits":
+            if args.value is None:
+                sys.exit("limits needs on or off")
+            host_config.save_value("claude_live_limits", True if args.value == "on" else None, args.config)
+            print("Live Claude limits " + ("on: the host reads your Claude Code sign-in and asks Anthropic for your plan's "
+                                          "limits (restart the host)." if args.value == "on" else "off (restart the host)."))
+        else:
+            config = host_config.load(args.config) if args.config.exists() else None
+            print(f"Claude Code: {'connected' if claude_bridge.connected() else 'not connected'} "
+                  f"({claude_bridge.claude_dir() / 'settings.json'})")
+            print(f"Live limits: {'on' if config and config.claude_live_limits else 'off'}")
+    except claude_bridge.SettingsError as error:
+        sys.exit(f"Claude Code settings unchanged: {error}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="clawpal-linux", description="Feed the ClawPal display over its USB port.")
     parser.add_argument("--port", help="the display's USB serial port (default: the first Espressif device)")
@@ -267,7 +342,29 @@ def main() -> None:
     where.add_argument("--pick", type=int, help="take this search result (1 is the first) without asking")
     where.add_argument("--coordinates", type=float, nargs=2, metavar=("LAT", "LON"), help="skip the search")
     where.add_argument("--clear", action="store_true", help="forget the saved place")
+    home = commands.add_parser("home", help="the apps on Home, in order (up to 5)")
+    home.add_argument("keys", nargs="*", metavar="APP", help=", ".join(host_config.APP_KEYS))
+    apps = commands.add_parser("apps", help="switch apps off (or back on) everywhere on the display")
+    apps.add_argument("action", nargs="?", choices=["off", "on"])
+    apps.add_argument("keys", nargs="*", metavar="APP")
+    agent = commands.add_parser("claude", help="connect Claude Code to the display's Claude app")
+    agent.add_argument("action", choices=["connect", "disconnect", "status", "limits"])
+    agent.add_argument("value", nargs="?", choices=["on", "off"], help="for limits: read live account limits or not")
     args = parser.parse_args()
+    if args.command in ("home", "apps"):
+        if args.command == "apps" and args.action and not args.keys:
+            sys.exit(f"apps {args.action} needs at least one app")
+        try:
+            apps_command(args)
+        except host_config.ConfigError as error:
+            sys.exit(str(error))
+        return
+    if args.command == "claude":
+        try:
+            claude_command(args)
+        except host_config.ConfigError as error:
+            sys.exit(str(error))
+        return
     if args.command == "location":
         try:
             location_command(args)
@@ -280,7 +377,7 @@ def main() -> None:
     except host_config.ConfigError as error:
         sys.exit(str(error))
     try:
-        asyncio.run(run(args.port or settings.port, settings.token, args.config))
+        asyncio.run(run(args.port or settings.port, settings.token, args.config, settings.claude_live_limits))
     except KeyboardInterrupt:
         pass
 

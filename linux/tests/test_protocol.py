@@ -68,7 +68,7 @@ class MessageTests(unittest.TestCase):
             self.assertIsNone(protocol.parse_acknowledgement(bad), bad)
 
     def test_limit_text(self):
-        self.assertEqual(protocol.limit_text("a\tb c"), "a b c")
+        self.assertEqual(protocol.limit_text("a\tb\u2028c"), "a b c")
         self.assertEqual(protocol.limit_text("ż" * 60), "ż" * 47)  # two bytes each, whole characters only
         self.assertEqual(protocol.limit_text(None), "")
 

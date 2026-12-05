@@ -141,6 +141,9 @@ typedef struct {
     buddy_codex_window_t secondary;
     /* Recent local root-session events, not authoritative desktop live state. */
     buddy_codex_activity_t activity;
+    /* Whether the PC can bring the app's window forward (`focus`; missing means it can). When it
+     * can't, a waiting task shows a read-only banner instead of the Show on PC prompt. */
+    bool can_focus;
 } buddy_codex_t;
 
 /* Unavailable sensor values are NAN. Percentages are in the range 0..100. */

@@ -93,6 +93,12 @@ static void telemetry_checks(void)
           !telemetry_with("\"control_error\":null}", "\"control_error\":null,\"art_color\":16777216}") &&
           !telemetry_with("\"control_error\":null}", "\"control_error\":null,\"shuffle\":1}"),
           "telemetry: out-of-range music controls are rejected");
+    check(telemetry(telemetry_full, &s) && s.claude.can_focus && s.codex.can_focus,
+          "telemetry: Claude Code and Codex windows can be shown on the PC unless it says otherwise");
+    check(telemetry_edit("\"plan\":\"\",\"age_s\":0}", "\"plan\":\"\",\"age_s\":0,\"focus\":false}", &s) && !s.claude.can_focus,
+          "telemetry: focus false asks for the read-only banner");
+    check(!telemetry_with("\"plan\":\"\",\"age_s\":0}", "\"plan\":\"\",\"age_s\":0,\"focus\":0}"),
+          "telemetry: non-boolean focus is rejected");
     check(!telemetry_with("\"pc.stats\"", "\"pc.other\""), "telemetry: wrong message type is rejected");
     check(!telemetry_with("\"v\":1", "\"v\":2"), "telemetry: unknown version is rejected");
     check(!telemetry_with("\"cpu\":{", "\"cpu\":[{}],\"x\":{"), "telemetry: non-object section is rejected");

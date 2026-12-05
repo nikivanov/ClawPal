@@ -19,6 +19,8 @@ DISCOVERY_PORT = 42170
 MONITOR_PORT = 42171
 # The display's limit for a pc.stats frame without the Claude section (Connection.cs).
 MAX_STATS_BYTES = 4096
+# Claude Code's object may take a frame up to this (docs/PROTOCOL.md).
+MAX_STATS_BYTES_WITH_CLAUDE = 6144
 # Names fill a 96-byte buffer on the display, which rejects the whole frame when one doesn't fit.
 MAX_NAME_BYTES = 95
 
@@ -110,7 +112,7 @@ def limit_text(text: str | None, max_utf8_bytes: int = MAX_NAME_BYTES) -> str:
     """MusicContract.LimitText: control characters become spaces, then whole characters up to the byte limit."""
     result, used = [], 0
     for char in text or "":
-        if unicodedata.category(char) == "Cc" or char in "  ":
+        if unicodedata.category(char) == "Cc" or char in "\u2028\u2029":
             char = " "
         size = len(char.encode("utf-8"))
         if used + size > max_utf8_bytes:
@@ -173,6 +175,6 @@ def pc_stats(seq: int, hostname: str, timestamp_ms: int, uptime_s: int, cpu: Cpu
 
 def encode_stats(stats: dict) -> str:
     text = json.dumps(stats, ensure_ascii=False, separators=(",", ":"))
-    if len(text.encode("utf-8")) > MAX_STATS_BYTES:
+    if len(text.encode("utf-8")) > (MAX_STATS_BYTES_WITH_CLAUDE if "claude" in stats else MAX_STATS_BYTES):
         raise ValueError("pc.stats exceeds the display's message limit")
     return text

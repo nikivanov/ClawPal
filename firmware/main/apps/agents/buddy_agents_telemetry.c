@@ -78,7 +78,9 @@ static bool parse_codex(const cJSON *value, buddy_codex_t *codex)
 {
     memset(codex, 0, sizeof(*codex));
     if (!value || cJSON_IsNull(value)) return true;
-    return cJSON_IsObject(value) &&
+    const cJSON *focus = cJSON_GetObjectItemCaseSensitive(value, "focus");
+    codex->can_focus = !focus || cJSON_IsTrue(focus);
+    return cJSON_IsObject(value) && (!focus || cJSON_IsBool(focus)) &&
            cJSON_IsBool(cJSON_GetObjectItemCaseSensitive(value, "running")) &&
            buddy_json_bool(value, "running", &codex->running) &&
            cJSON_IsBool(cJSON_GetObjectItemCaseSensitive(value, "available")) &&
