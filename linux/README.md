@@ -1,8 +1,9 @@
 # ClawPal Linux host
 
 Feeds the display over its USB port instead of Wi-Fi. USB is only a transport: the display runs the
-same HTTP server, signed requests and `pc.stats` WebSocket as with the Windows companion, and this
-process reaches them through a small multiplexing tunnel (`clawpal_linux/usb_link.py` here,
+same HTTP server and `pc.stats` WebSocket as with the Windows companion, minus the pairing token and
+request signing (whoever holds the USB port could flash the display anyway; see "Over USB" in
+[docs/PROTOCOL.md](../docs/PROTOCOL.md)), and this process reaches them through a small multiplexing tunnel (`clawpal_linux/usb_link.py` here,
 `firmware/main/network/buddy_usb_link.c` on the display). So far it sends PC Monitor readings
 (CPU, GPU, memory and network), and keeps the display's clock in this PC's time zone and 12/24-hour
 format (`clawpal_linux/clock.py`, from `/etc/localtime` or `$TZ`, and the `LC_TIME`/`LANG` locale),
@@ -10,15 +11,15 @@ checked on connecting and once a minute after that.
 
 ## Setup
 
-Flash firmware built with `--usb-link`, pair the display, then start the host:
+Flash firmware built with `--usb-link`, optionally choose its look, then start the host:
 
 ```sh
 python scripts/build-firmware.py --board <exact-id> --usb-link --flash /dev/ttyACM0   # add --waveshare-4.3 for that board
-python scripts/write-display-settings.py --port /dev/ttyACM0                           # writes the pairing token
+python scripts/write-display-settings.py --port /dev/ttyACM0                           # optional: --theme, --accent
 scripts/start.sh                                                                       # finds the display by its USB ID
 ```
 
-The pairing token is saved in `~/.config/clawpal/linux.json`, which both commands read.
+The host's settings (weather place, apps, printers) live in `~/.config/clawpal/linux.json`.
 `scripts/start.sh` sets up `linux/.venv` the first time (and again after `pyproject.toml` changes),
 then runs the host with any arguments you give it.
 
@@ -44,7 +45,7 @@ Three things the container set up for you:
 ```sh
 sudo apt install python3-venv                    # if Python can't make environments yet
 sudo usermod -aG dialout "$USER"                 # the display's USB port; log out and in again
-mkdir -p ~/.config/clawpal                       # the config (token, place, printers) lives in a Docker volume:
+mkdir -p ~/.config/clawpal                       # the config (place, printers) lives in a Docker volume:
 docker run --rm -v clawpal-config:/c alpine cat /c/linux.json > ~/.config/clawpal/linux.json
 chmod 600 ~/.config/clawpal/linux.json
 ```

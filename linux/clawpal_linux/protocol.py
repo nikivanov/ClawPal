@@ -1,21 +1,16 @@
 """The companion protocol, ported from companion/Protocol.cs (the parts this host uses so far).
 
-Discovery: the PC sends "BUDDYOS_DISCOVER_V1 <nonce>" to UDP 42170 and the display answers with a
-signed `buddy.hello` that carries the challenge for later requests. Telemetry: one `pc.stats` JSON
-text frame a second over the WebSocket at /monitor on TCP 42171, each acknowledged with `buddy.ack`.
-Over USB these ports are reached through the link (usb_link.py); the bytes are unchanged.
+Telemetry: one `pc.stats` JSON text frame a second over the WebSocket at /monitor on TCP 42171, each
+acknowledged with `buddy.ack`, reached through the USB link (usb_link.py). Over USB nothing is signed
+and there is no discovery: the link reaches only this one display, and whoever holds its USB port
+could reflash it anyway (docs/PROTOCOL.md).
 """
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
-import re
-import secrets
 import unicodedata
 from dataclasses import dataclass
 
-DISCOVERY_PORT = 42170
 MONITOR_PORT = 42171
 # The display's limit for a pc.stats frame without the Claude section (Connection.cs).
 MAX_STATS_BYTES = 4096
@@ -23,53 +18,6 @@ MAX_STATS_BYTES = 4096
 MAX_STATS_BYTES_WITH_CLAUDE = 6144
 # Names fill a 96-byte buffer on the display, which rejects the whole frame when one doesn't fit.
 MAX_NAME_BYTES = 95
-
-_HEX = re.compile(r"[0-9a-f]+")
-
-
-def is_lower_hex(value: object, length: int) -> bool:
-    return isinstance(value, str) and len(value) == length and _HEX.fullmatch(value) is not None
-
-
-def new_nonce() -> str:
-    return secrets.token_hex(16)
-
-
-def discovery_request(nonce: str) -> bytes:
-    return b"BUDDYOS_DISCOVER_V1 " + nonce.encode("ascii")
-
-
-def hello_proof(token: str, nonce: str, device_id: str, challenge: str) -> str:
-    message = f"{nonce}|{device_id}|{MONITOR_PORT}|{challenge}"
-    return hmac.new(token.encode(), message.encode(), hashlib.sha256).hexdigest()
-
-
-@dataclass(frozen=True)
-class Endpoint:
-    device_id: str
-    challenge: str
-
-
-def validate_hello(payload: bytes, token: str, nonce: str, expected_id: str = "") -> Endpoint | None:
-    """A protocol 2 hello that proves the display holds our token, or None.
-
-    Protocol.ValidateHello also requires a LAN sender address; over USB there is none, and the
-    link only reaches this one display, so that check has no equivalent here."""
-    if len(payload) > 1024:
-        return None
-    try:
-        hello = json.loads(payload)
-        device_id, proof, challenge = hello["id"], hello["proof"], hello["challenge"]
-        if (hello["type"] != "buddy.hello" or hello["v"] != 2 or hello["port"] != MONITOR_PORT
-                or hello["nonce"] != nonce or not is_lower_hex(device_id, 12) or not is_lower_hex(challenge, 32)
-                or not is_lower_hex(proof, 64) or (expected_id and device_id != expected_id)):
-            return None
-    except (ValueError, KeyError, TypeError):
-        return None
-    if not hmac.compare_digest(proof, hello_proof(token, nonce, device_id, challenge)):
-        return None
-    return Endpoint(device_id, challenge)
-
 
 def parse_acknowledgement(payload: str | bytes) -> int | None:
     if len(payload) > 4096:

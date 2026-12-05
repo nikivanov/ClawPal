@@ -14,24 +14,19 @@ those never exited (15 more threads every 10 s, memory growing with them): it no
 (`grab_still`). Camera grabs and USB writes have one thread each instead of the event loop's shared pool,
 which had grown to 28 threads, each with its own memory arena (the slow growth of about 1 MB a minute).
 
-## 2. Album cover uploads fail again after the host has run a while
+## 2. ~~Album cover and camera uploads fail after the host has run a while~~ (fixed 2026-12-05)
 
-Seen 2026-12-05: after about 23 minutes (frame 1380), every `POST /art` ends with "the display closed the
-connection without answering", including each retry 31 seconds later, while the stats frames keep being
-acknowledged. The startup failure fixed on 2026-12-04 (USB flow control, CREDIT frames) is a different
-case: that one failed only right after connecting, and this one doesn't recover.
+The display forgets a signing challenge ten minutes after handing it out, and the host signed every
+upload with the one it got at connect, so from minute 10 on every signed request was refused (the
+stats WebSocket, signed once at the start, kept going). Request signing is now gone from USB-link
+builds altogether (no pairing token, discovery or challenges; see "Over USB" in docs/PROTOCOL.md),
+since whoever holds the USB port can reflash the display anyway.
 
-- On 2026-12-05 the camera stills (`POST /printer-camera`, about 70 KB every 10 s) failed the same way after
-  10 minutes of a host run, every one after that; in the next 9-minute run (display not restarted) none
-  failed. So it is the display, it can come on faster with the camera's traffic, and it isn't steady.
-- Reproduce with the frame trace (`trace_host`-style wrapper logging link frames per channel) to see who
-  closes the channel and after how many bytes, and whether the camera stills (`POST /printer-camera`
-  every 10 s, about 70 KB) still go through at the same time.
-- Suspects: the display running short of PSRAM or fragmenting it (each camera still is decoded to about
-  830 KB, and a 70 KB body and 51 KB cover are allocated on every upload); the web server's 7 sockets with
-  least-recently-used purging closing the cover's connection; link channels or slots not being freed on
-  one side; the host's own leak (item 1). The board's log (UART port) would show the reason, so plug it in
-  for this one.
+The refusal looked like "closed without answering" because the display closed with the body unread,
+which makes lwIP reset the connection and throw away the rest of the answer. Refusals (still possible:
+a `403` waiting for confirmation) now read and drop a body of up to 128 KB first (`discard_body`), the
+USB link passes on what the server answered before it closed, and the host stops sending a body on a
+channel the display has closed. Checked on the board: 13 minutes, about 78 camera stills, no failures.
 
 ## 3. Run the Linux host as a daemon
 

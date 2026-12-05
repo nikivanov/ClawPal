@@ -1,7 +1,7 @@
-"""Feeds the display over USB: discovery, the signed /monitor WebSocket and one pc.stats a second.
+"""Feeds the display over USB: the /monitor WebSocket and one pc.stats a second.
 
 Modelled on companion/Connection.cs RunAsync: PC Monitor, and the Media app from any MPRIS player on the
-session D-Bus (clawpal_linux/media.py), whose covers go up with POST /art. Through the signed /settings
+session D-Bus (clawpal_linux/media.py), whose covers go up with POST /art. Through the /settings
 endpoint the display's clock also follows this PC (time zone, 12/24-hour) and its weather follows the
 place saved with the `location` command.
     python -m clawpal_linux [--port /dev/ttyACM0] [--config ~/.config/clawpal/linux.json] [-v]
@@ -26,7 +26,6 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
 from . import config as host_config
-from .auth import DeviceAuth
 from .clock import host_clock
 from .display_http import DisplayError, get_settings, post_art, post_printer_camera, save_settings
 from . import location as places
@@ -35,8 +34,8 @@ from .claude import Claude
 from .media import Media
 from . import printers as bambu
 from .metrics import Metrics
-from .protocol import (DISCOVERY_PORT, MONITOR_PORT, Endpoint, discovery_request, encode_stats, new_nonce,
-                       parse_acknowledgement, parse_control, validate_hello)
+from .protocol import (MONITOR_PORT, encode_stats,
+                       parse_acknowledgement, parse_control)
 from .usb_link import LinkClosed, UsbLink, find_display_port
 
 log = logging.getLogger("clawpal_linux")
@@ -45,21 +44,6 @@ RESPONSE_TIMEOUT_S = 10
 MEDIA_ACTIONS = {"play_pause", "next", "previous", "shuffle", "repeat", "seek", "volume", "mute"}
 # After a cover upload fails, as Connection.cs waits before trying again.
 ART_RETRY_S = 30
-
-
-async def discover(link: UsbLink, token: str) -> Endpoint:
-    for _ in range(5):
-        nonce = new_nonce()
-        try:
-            reply = await link.datagram(DISCOVERY_PORT, discovery_request(nonce))
-        except asyncio.TimeoutError:
-            continue
-        endpoint = validate_hello(reply, token, nonce)
-        if endpoint:
-            return endpoint
-        raise ConnectionError("the display isn't paired with this PC (its hello didn't prove our token); "
-                              "run scripts/write-display-settings.py --port <port>")
-    raise ConnectionError("the display didn't answer discovery")
 
 
 def wanted_settings(config_path: Path) -> dict[str, object]:
@@ -84,19 +68,19 @@ def differs(current: object, wanted: object) -> bool:
     return current != wanted
 
 
-async def sync_settings(link: UsbLink, auth: DeviceAuth, wanted: dict[str, object]) -> bool:
+async def sync_settings(link: UsbLink, wanted: dict[str, object]) -> bool:
     """Write whatever in `wanted` the display doesn't have yet; True once it has all of it."""
     if not wanted:
         return True
     try:
-        settings = await get_settings(link, auth)
+        settings = await get_settings(link)
         changes = {key: value for key, value in wanted.items() if differs(settings.get(key), value)}
         if changes:
             merged = settings | changes
             # The display refuses a switched-off app on Home, so one switched off here leaves Home too.
             if isinstance(merged.get("home_order"), list) and isinstance(merged.get("apps_off"), list):
                 merged["home_order"] = [key for key in merged["home_order"] if key not in merged["apps_off"]]
-            await save_settings(link, auth, merged)
+            await save_settings(link, merged)
             log.info("Display settings updated: %s",
                      ", ".join(f"{key} {settings.get(key)!r} -> {value!r}" for key, value in changes.items()))
         return True
@@ -105,20 +89,16 @@ async def sync_settings(link: UsbLink, auth: DeviceAuth, wanted: dict[str, objec
         return False
 
 
-async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Media, claude: Claude,
+async def monitor_session(link: UsbLink, metrics: Metrics, media: Media, claude: Claude,
                           printers: bambu.Printers, config_path: Path) -> None:
-    endpoint = await discover(link, token)
-    auth = DeviceAuth(token, endpoint.challenge)
-    # Before the WebSocket, so its requests' counters stay in order; then once a minute if the PC's clock
-    # or the saved place changes.
+    # Before the WebSocket, then once a minute if the PC's clock or the saved place changes.
     wanted = wanted_settings(config_path)
-    synced = wanted if await sync_settings(link, auth, wanted) else None
+    synced = wanted if await sync_settings(link, wanted) else None
     sock = await link.open_channel(MONITOR_PORT)
-    headers = {"Authorization": auth.authorization("GET", "/monitor")}
     # The display's HTTP server answers WebSocket pings, like the companion's 5-second keepalive.
-    async with connect("ws://clawpal/monitor", sock=sock, additional_headers=headers, compression=None,
+    async with connect("ws://clawpal/monitor", sock=sock, compression=None,
                        open_timeout=5, ping_interval=5, ping_timeout=10, max_size=8192) as socket:
-        log.info("Connected to display %s over USB", endpoint.device_id)
+        log.info("Connected to the display over USB")
         last_response = time.monotonic()
         acknowledged = 0
         commands: set[asyncio.Task] = set()
@@ -147,7 +127,7 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Me
         async def upload_still(printer_id: int, jpeg: bytes) -> bool | None:
             """True when the display took the camera still, None when its firmware has no /printer-camera."""
             try:
-                await post_printer_camera(link, auth, printer_id, jpeg)
+                await post_printer_camera(link, printer_id, jpeg)
                 return True
             except DisplayError as error:
                 if error.status in (404, 405):
@@ -161,7 +141,7 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Me
         async def upload_art(art_id: int, size: int, pixels: bytes) -> bool | None:
             """True when the display took the cover, None when its firmware has no /art."""
             try:
-                await post_art(link, auth, art_id, size, pixels)
+                await post_art(link, art_id, size, pixels)
                 return True
             except DisplayError as error:
                 return None if error.status in (404, 405) else False
@@ -214,7 +194,7 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Me
                             break
                 if sequence % 60 == 0:
                     log.info("Sent %d frames, display acknowledged up to %d", sequence, acknowledged)
-                    if (wanted := wanted_settings(config_path)) != synced and await sync_settings(link, auth, wanted):
+                    if (wanted := wanted_settings(config_path)) != synced and await sync_settings(link, wanted):
                         synced = wanted
                 if time.monotonic() - last_response > RESPONSE_TIMEOUT_S:
                     raise ConnectionError("the display stopped acknowledging frames")
@@ -227,7 +207,7 @@ async def monitor_session(link: UsbLink, token: str, metrics: Metrics, media: Me
                     task.cancel()
 
 
-async def run(port: str | None, token: str, config_path: Path, claude_live_limits: bool = False) -> None:
+async def run(port: str | None, config_path: Path, claude_live_limits: bool = False) -> None:
     metrics = Metrics()
     log.info("GPU source: %s", metrics.gpu_source)
     media = Media()
@@ -253,7 +233,7 @@ async def run(port: str | None, token: str, config_path: Path, claude_live_limit
                 async with UsbLink(device) as link:
                     while not link.closed.done():
                         try:
-                            await monitor_session(link, token, metrics, media, claude, printers, config_path)
+                            await monitor_session(link, metrics, media, claude, printers, config_path)
                         except (OSError, ConnectionError, WebSocketException, asyncio.TimeoutError) as error:
                             if link.closed.done():
                                 break
@@ -444,7 +424,7 @@ def claude_command(args: argparse.Namespace) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="clawpal-linux", description="Feed the ClawPal display over its USB port.")
     parser.add_argument("--port", help="the display's USB serial port (default: the first Espressif device)")
-    parser.add_argument("--config", type=Path, default=host_config.DEFAULT_PATH, help="config with the pairing token")
+    parser.add_argument("--config", type=Path, default=host_config.DEFAULT_PATH, help="the host's config file")
     parser.add_argument("-v", "--verbose", action="store_true")
     commands = parser.add_subparsers(dest="command")
     where = commands.add_parser("location", help="set the place the display's weather is for (Open-Meteo search)")
@@ -498,7 +478,7 @@ def main() -> None:
     except host_config.ConfigError as error:
         sys.exit(str(error))
     try:
-        asyncio.run(run(args.port or settings.port, settings.token, args.config, settings.claude_live_limits))
+        asyncio.run(run(args.port or settings.port, args.config, settings.claude_live_limits))
     except KeyboardInterrupt:
         pass
 

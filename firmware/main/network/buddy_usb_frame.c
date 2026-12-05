@@ -12,7 +12,7 @@ uint16_t buddy_usb_crc16(const uint8_t *data, size_t length)
     return crc;
 }
 
-static bool known_type(uint8_t type) { return type >= BUDDY_USB_RESET && type <= BUDDY_USB_CREDIT; }
+static bool known_type(uint8_t type) { return (type >= BUDDY_USB_RESET && type <= BUDDY_USB_CLOSE) || type == BUDDY_USB_CREDIT; }
 
 size_t buddy_usb_encode(uint8_t type, uint8_t chan, const void *payload, size_t length, uint8_t *out, size_t out_size)
 {

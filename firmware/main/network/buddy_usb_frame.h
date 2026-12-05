@@ -21,7 +21,7 @@ typedef enum {
     BUDDY_USB_OPENED = 3, /* display -> PC: payload status u8, 0 = connected */
     BUDDY_USB_DATA = 4,   /* both ways: bytes on chan */
     BUDDY_USB_CLOSE = 5,  /* both ways: chan is closed */
-    BUDDY_USB_DGRAM = 6,  /* both ways: one UDP datagram (payload: port u16 LE, then the bytes) */
+    /* 6 was DGRAM, which carried discovery; over USB there is none, and the type is refused. */
     /* display -> PC: how many encoded bytes it has read from the USB port since its last CREDIT
      * (payload: u16 LE). The USB driver drops what arrives while its receive buffer is full, so the
      * PC keeps at most BUDDY_USB_WINDOW bytes unaccounted for. The first CREDIT also tells the PC

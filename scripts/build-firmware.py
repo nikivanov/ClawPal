@@ -1,9 +1,10 @@
 """Build one exact board, or the complete release matrix, inside ESP-IDF 5.5.2."""
 from pathlib import Path
 import argparse,json,os,subprocess,sys,time
-# idf.py and the generators need ESP-IDF's own Python; restart under it when another venv (linux/.venv) is active.
+# idf.py and the generators need ESP-IDF's own Python, by the path the build was configured with (idf.py
+# refuses its python3 for python): restart under it when started any other way, e.g. from linux/.venv.
 idf_env=os.environ.get('IDF_PYTHON_ENV_PATH');idf_python=Path(idf_env or '/')/'bin/python'
-if idf_env and idf_python.exists() and Path(sys.prefix).resolve()!=Path(idf_env).resolve():os.execv(idf_python,[str(idf_python),__file__,*sys.argv[1:]])
+if idf_env and idf_python.exists() and Path(sys.executable)!=idf_python:os.execv(idf_python,[str(idf_python),__file__,*sys.argv[1:]])
 root=Path(__file__).resolve().parents[1]
 catalog=json.loads((root/'boards/catalog.json').read_text(encoding='utf-8'))
 p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group();g.add_argument('--board',default=catalog['Default']);g.add_argument('--all',action='store_true')

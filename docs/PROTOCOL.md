@@ -32,6 +32,18 @@ PC app                                              Display
 The PC app always starts the conversation. The display never opens a connection to the
 PC. It only answers, and sends commands back over the WebSocket the PC app opened.
 
+## Over USB (`--usb-link` builds)
+
+Built with `--usb-link`, the display takes the PC's connections only through its USB port: the link
+in [buddy_usb_link.c](../firmware/main/network/buddy_usb_link.c) (frames in
+[buddy_usb_frame.h](../firmware/main/network/buddy_usb_frame.h)) turns each channel the PC opens into a
+loopback connection to the same HTTP server on port 42171, which refuses everything else. The PC
+side is the Linux host in [linux/](../linux/README.md). There is no pairing token, discovery or
+signing in these builds: whoever can open the display's USB port can also flash it, so a signature
+would protect nothing the cable doesn't already give away. Requests carry no `Authorization` or
+`X-ClawPal-Body-SHA256`, and the next three sections apply to Wi-Fi builds only. Everything from the
+telemetry WebSocket on is the same over USB.
+
 ## Pairing token
 
 During setup the PC app writes a random 64-character token into the display's NVS (namespace
@@ -86,7 +98,11 @@ signature = hex(HMAC-SHA256(token,
 - A handler that reads a body checks it against the signed hash. A firmware upload signs the
   image hash it declares in `X-ClawPal-SHA256` instead, which the update checks as it writes.
 - The display keeps 16 challenges for ten minutes and forgets them on restart. A `401` with
-  `WWW-Authenticate: ClawPal-HMAC` means: discover again and use the new challenge.
+  `WWW-Authenticate: ClawPal-HMAC` means: discover again and use the new challenge. A long
+  session should take a new one before then (the companion's pin uploads do every four minutes).
+- A refused request (`401`, or `403` waiting for confirmation) closes the connection. The display
+  first reads and drops a body of up to 128 KB, so the refusal reaches the PC; with a larger
+  body unread, the connection is reset and the answer can be lost.
 - Protocol 1 displays take `Authorization: Bearer <token>` instead. Protocol 2 displays refuse
   it.
 

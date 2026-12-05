@@ -45,14 +45,14 @@ class AppsTests(unittest.TestCase):
             display = {"schema": 14, "home_order": ["pc_monitor", "codex", "claude", "music", "clock"], "apps_off": []}
             saved = {}
 
-            async def get(link, auth):
+            async def get(link):
                 return dict(display)
 
-            async def save(link, auth, settings):
+            async def save(link, settings):
                 saved.update(settings)
 
             with mock.patch.object(host, "get_settings", get), mock.patch.object(host, "save_settings", save):
-                self.assertTrue(asyncio.run(host.sync_settings(None, None, wanted)))
+                self.assertTrue(asyncio.run(host.sync_settings(None, wanted)))
             self.assertEqual((saved["apps_off"], saved["home_order"]), (["codex"], ["pc_monitor", "claude", "music", "clock"]))
 
 

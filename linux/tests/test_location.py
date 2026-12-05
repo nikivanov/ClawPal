@@ -34,18 +34,20 @@ class SearchTests(unittest.TestCase):
 
 
 class ConfigTests(unittest.TestCase):
-    def test_saving_keeps_the_token_and_stays_private(self):
+    def test_saving_keeps_other_values_and_stays_private(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "linux.json"
-            path.write_text(json.dumps({"token": "ab" * 32, "port": "/dev/ttyACM0"}))
+            path.write_text(json.dumps({"port": "/dev/ttyACM0", "claude_live_limits": True}))
             config.save_location(Place("Kraków", 50.06, 19.94, "Lesser Poland", "Poland"), path)
             values = json.loads(path.read_text(encoding="utf-8"))
-            self.assertEqual(values["token"], "ab" * 32)
+            self.assertEqual(values["port"], "/dev/ttyACM0")
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             self.assertEqual(config.load_location(path), Place("Kraków", 50.06, 19.94, "Lesser Poland", "Poland"))
             config.save_location(None, path)
             self.assertIsNone(config.load_location(path))
-            self.assertEqual(config.load(path).token, "ab" * 32)
+            self.assertEqual(config.load(path), config.Config("/dev/ttyACM0", True))
+            # No pairing: a missing file is a plain default config.
+            self.assertEqual(config.load(Path(folder) / "missing.json"), config.Config(None, False))
 
     def test_a_broken_place_is_ignored(self):
         with tempfile.TemporaryDirectory() as folder:

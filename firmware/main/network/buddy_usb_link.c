@@ -17,7 +17,7 @@
 #include "lwip/sockets.h"
 
 /* Four channels keep lwIP inside its 16 sockets: each channel holds two (this end and the HTTP
- * server's), beside the server's own two, discovery's and this link's datagram socket. */
+ * server's), beside the server's own two. */
 #define LINK_SLOTS 4
 /* A channel whose buffer stays full this long, because its socket isn't being read, is closed. */
 #define LINK_SEND_TIMEOUT_S 5
@@ -38,6 +38,9 @@ typedef struct {
     int fd;
     bool closing; /* the TX task closes the socket and frees the slot */
     bool notify;  /* ...and tells the PC with a CLOSE */
+    /* The server stopped taking this request (it refused it and closed without reading the rest):
+     * what the PC still sends is dropped, and the socket stays until the server's answer is read. */
+    bool deaf;
     /* Bytes from the PC the socket hasn't taken yet, in PSRAM. Sockets are written without blocking:
      * a full one waits here, and the TX task sends the rest when it has room. */
     uint8_t *pending;
@@ -45,8 +48,7 @@ typedef struct {
 } slot_t;
 
 static slot_t slots[LINK_SLOTS];
-static int datagram_fd = -1;
-static uint16_t allowed_tcp, allowed_udp;
+static uint16_t allowed_tcp;
 /* Only the TX task closes sockets, and both tasks use them only while holding table_lock, which
  * nothing holds while it waits: a socket number is never reused under the other task, and a socket
  * that isn't being read never holds up the others (the HTTP server reads one request at a time). */
@@ -82,7 +84,9 @@ static void close_slot_locked(slot_t *slot, bool notify)
     shutdown(slot->fd, SHUT_RDWR); /* wakes the TX task's select() */
 }
 
-/* Sends what the socket takes now, without waiting; closes the channel if the socket has failed. */
+/* Sends what the socket takes now, without waiting. When the socket takes no more, the server has
+ * closed its side, usually after answering (a 401 before the body, say): the channel stays open for
+ * the TX task to pass that answer on, and closes when it reads the end. */
 static void flush_locked(slot_t *slot)
 {
     while (slot->pending_length) {
@@ -93,7 +97,8 @@ static void flush_locked(slot_t *slot)
         } else if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
             return;
         } else {
-            close_slot_locked(slot, true);
+            slot->deaf = true;
+            slot->pending_length = 0;
             return;
         }
     }
@@ -141,10 +146,9 @@ static void write_channel(const buddy_usb_frame_t *frame)
     slot_t *slot = find_slot_locked(frame->chan);
     bool unknown = slot == NULL;
     /* Only this channel's own full buffer makes the link wait, and never with the table locked. */
-    while (slot && slot->pending_length + frame->length > LINK_PENDING_BYTES) {
+    while (slot && !slot->deaf && slot->pending_length + frame->length > LINK_PENDING_BYTES) {
         flush_locked(slot);
-        if (slot->closing) { slot = NULL; break; }
-        if (slot->pending_length + frame->length <= LINK_PENDING_BYTES) break;
+        if (slot->deaf || slot->pending_length + frame->length <= LINK_PENDING_BYTES) break;
         if (esp_timer_get_time() >= give_up) {
             ESP_LOGW(TAG, "Channel %u stopped reading; closing it", frame->chan);
             close_slot_locked(slot, true);
@@ -156,7 +160,7 @@ static void write_channel(const buddy_usb_frame_t *frame)
         xSemaphoreTake(table_lock, portMAX_DELAY);
         slot = find_slot_locked(frame->chan);
     }
-    if (slot) {
+    if (slot && !slot->deaf) {
         memcpy(slot->pending + slot->pending_length, frame->payload, frame->length);
         slot->pending_length += frame->length;
         flush_locked(slot);
@@ -196,12 +200,6 @@ static void handle(const buddy_usb_frame_t *frame)
         close_slot_locked(find_slot_locked(frame->chan), false);
         xSemaphoreGive(table_lock);
         break;
-    case BUDDY_USB_DGRAM:
-        if (frame->length > 2 && read_port(frame) == allowed_udp) {
-            struct sockaddr_in target = {.sin_family = AF_INET, .sin_port = htons(allowed_udp), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
-            sendto(datagram_fd, frame->payload + 2, frame->length - 2, 0, (struct sockaddr *)&target, sizeof(target));
-        }
-        break;
     default:
         break;
     }
@@ -231,8 +229,7 @@ static void tx_task(void *argument)
         fd_set readable, writable;
         FD_ZERO(&readable);
         FD_ZERO(&writable);
-        int highest = datagram_fd;
-        FD_SET(datagram_fd, &readable);
+        int highest = -1;
         uint8_t closed[LINK_SLOTS];
         int closed_count = 0;
         xSemaphoreTake(table_lock, portMAX_DELAY);
@@ -252,19 +249,13 @@ static void tx_task(void *argument)
         xSemaphoreGive(table_lock);
         for (int i = 0; i < closed_count; ++i) link_send(BUDDY_USB_CLOSE, closed[i], NULL, 0);
 
+        /* No channel open: nothing to wait on but new ones, which the RX task adds. */
+        if (highest < 0) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+            continue;
+        }
         struct timeval wait = {.tv_usec = 50000};
         if (select(highest + 1, &readable, &writable, NULL, &wait) <= 0) continue;
-        if (FD_ISSET(datagram_fd, &readable)) {
-            struct sockaddr_in source;
-            socklen_t size = sizeof(source);
-            int count = recvfrom(datagram_fd, buffer + 2, sizeof(buffer) - 2, 0, (struct sockaddr *)&source, &size);
-            if (count > 0) {
-                uint16_t port = ntohs(source.sin_port);
-                buffer[0] = (uint8_t)(port & 0xFF);
-                buffer[1] = (uint8_t)(port >> 8);
-                link_send(BUDDY_USB_DGRAM, 0, buffer, (size_t)count + 2);
-            }
-        }
         for (int i = 0; i < LINK_SLOTS; ++i) {
             xSemaphoreTake(table_lock, portMAX_DELAY);
             /* Room again in a socket that had to leave bytes waiting. */
@@ -287,10 +278,9 @@ static void tx_task(void *argument)
     }
 }
 
-esp_err_t buddy_usb_link_start(uint16_t tcp_port, uint16_t udp_port)
+esp_err_t buddy_usb_link_start(uint16_t tcp_port)
 {
     allowed_tcp = tcp_port;
-    allowed_udp = udp_port;
     table_lock = xSemaphoreCreateMutex();
     usb_lock = xSemaphoreCreateMutex();
     ESP_RETURN_ON_FALSE(table_lock && usb_lock, ESP_ERR_NO_MEM, TAG, "Locks");
@@ -298,25 +288,20 @@ esp_err_t buddy_usb_link_start(uint16_t tcp_port, uint16_t udp_port)
     config.rx_buffer_size = LINK_RX_BUFFER;
     config.tx_buffer_size = 4096;
     ESP_RETURN_ON_ERROR(usb_serial_jtag_driver_install(&config), TAG, "USB Serial/JTAG driver");
-    datagram_fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    ESP_RETURN_ON_FALSE(datagram_fd >= 0, ESP_ERR_NO_MEM, TAG, "Datagram socket");
-    struct sockaddr_in local = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
-    ESP_RETURN_ON_FALSE(bind(datagram_fd, (struct sockaddr *)&local, sizeof(local)) == 0, ESP_FAIL, TAG, "Datagram bind");
     /* Before any channel exists: the PC drops whatever it had open with an earlier boot. */
     link_send(BUDDY_USB_RESET, 0, NULL, 0);
     send_credit();
     ESP_RETURN_ON_FALSE(xTaskCreate(rx_task, "usb_link_rx", 4096, NULL, 5, NULL) == pdPASS &&
                         xTaskCreate(tx_task, "usb_link_tx", 4096, NULL, 5, NULL) == pdPASS, ESP_ERR_NO_MEM, TAG, "Tasks");
-    ESP_LOGI(TAG, "PC link on the USB port: TCP %u, discovery %u", tcp_port, udp_port);
+    ESP_LOGI(TAG, "PC link on the USB port: TCP %u", tcp_port);
     return ESP_OK;
 }
 
 #else
 
-esp_err_t buddy_usb_link_start(uint16_t tcp_port, uint16_t udp_port)
+esp_err_t buddy_usb_link_start(uint16_t tcp_port)
 {
     (void)tcp_port;
-    (void)udp_port;
     return ESP_ERR_NOT_SUPPORTED;
 }
 

@@ -6,7 +6,6 @@ import unittest
 from pathlib import Path
 
 from clawpal_linux import display_http
-from clawpal_linux.auth import DeviceAuth, body_hash, signature
 from clawpal_linux.clock import host_timezone, posix_tz_from_tzif, uses_24_hour
 
 ZONEINFO = Path("/usr/share/zoneinfo")
@@ -54,6 +53,7 @@ class FakeLink:
     def __init__(self, serve):
         self.serve = serve
         self.tasks = []
+        self.requests = asyncio.Lock()
 
     async def open_channel(self, port):
         ours, theirs = socket.socketpair()
@@ -62,8 +62,7 @@ class FakeLink:
 
 
 class DisplayHttpTests(unittest.IsolatedAsyncioTestCase):
-    async def test_settings_round_trip_is_signed(self):
-        token, challenge = "ab" * 32, "cd" * 16
+    async def test_settings_round_trip(self):
         saved = {"schema": 14, "timezone": "UTC0", "use_24h": True, "city": "Weather",
                  "version": "0.9.1", "model": "Waveshare", "wifi_ssid": ""}
         seen = []
@@ -73,20 +72,19 @@ class DisplayHttpTests(unittest.IsolatedAsyncioTestCase):
             method, path, _ = head[0].split(" ")
             headers = {k.lower(): v for k, _, v in (line.partition(": ") for line in head[1:] if line)}
             body = await reader.readexactly(int(headers.get("content-length", "0")))
-            digest = headers.get("x-clawpal-body-sha256", body_hash(b""))
-            self.assertEqual(digest, body_hash(body))
-            fields = dict(part.split("=") for part in headers["authorization"].removeprefix("ClawPal-HMAC ").split(","))
-            self.assertEqual(fields["s"], signature(token, method, path, challenge, int(fields["n"]), digest))
-            seen.append((method, int(fields["n"]), json.loads(body) if body else None))
+            # Over USB nothing is signed (docs/PROTOCOL.md).
+            self.assertNotIn("authorization", headers)
+            self.assertNotIn("x-clawpal-body-sha256", headers)
+            seen.append((method, path, json.loads(body) if body else None))
             reply = json.dumps(saved if method == "GET" else {"saved": True}).encode()
             writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s" % (len(reply), reply))
             await writer.drain()
             writer.close()
 
-        link, auth = FakeLink(serve), DeviceAuth(token, challenge)
-        settings = await display_http.get_settings(link, auth)
-        await display_http.save_settings(link, auth, settings | {"timezone": "CET-1CEST,M3.5.0,M10.5.0/3"})
-        self.assertEqual([(m, n) for m, n, _ in seen], [("GET", 1), ("POST", 2)])
+        link = FakeLink(serve)
+        settings = await display_http.get_settings(link)
+        await display_http.save_settings(link, settings | {"timezone": "CET-1CEST,M3.5.0,M10.5.0/3"})
+        self.assertEqual([(m, p) for m, p, _ in seen], [("GET", "/settings"), ("POST", "/settings")])
         posted = seen[1][2]
         self.assertEqual(posted["timezone"], "CET-1CEST,M3.5.0,M10.5.0/3")
         self.assertNotIn("version", posted)
@@ -100,7 +98,7 @@ class DisplayHttpTests(unittest.IsolatedAsyncioTestCase):
             writer.close()
 
         with self.assertRaises(display_http.DisplayError) as caught:
-            await display_http.get_settings(FakeLink(serve), DeviceAuth("ab" * 32, "cd" * 16))
+            await display_http.get_settings(FakeLink(serve))
         self.assertEqual(caught.exception.status, 400)
 
 

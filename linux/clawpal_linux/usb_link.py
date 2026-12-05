@@ -2,7 +2,7 @@
 
 Each channel is a TCP connection to the display's own HTTP server, which the display opens over its
 loopback interface; `open_channel` returns one end of a socketpair bridged to it, so ordinary socket
-code (the websockets library, http.client) runs over USB unchanged. `datagram` carries discovery.
+code (the websockets library, http.client) runs over USB unchanged.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import socket
 import serial
 from serial.tools import list_ports
 
-from .frame import CLOSE, CREDIT, DATA, DGRAM, MAX_PAYLOAD, OPEN, OPENED, RESET, WINDOW, Decoder, Frame, encode
+from .frame import CLOSE, CREDIT, DATA, MAX_PAYLOAD, OPEN, OPENED, RESET, WINDOW, Decoder, Frame, encode
 
 log = logging.getLogger(__name__)
 ESPRESSIF_VID = 0x303A
@@ -44,6 +44,7 @@ class _Channel:
         self.opened: asyncio.Future[int] = loop.create_future()
         self.inbound: asyncio.Queue[bytes | None] = asyncio.Queue()
         self.sock: socket.socket | None = None
+        self.remote_closed = False
         self.tasks: list[asyncio.Task] = []
 
 
@@ -53,7 +54,8 @@ class UsbLink:
         self._serial: serial.Serial | None = None
         self._channels: dict[int, _Channel] = {}
         self._next_chan = 0
-        self._datagram: asyncio.Future[bytes] | None = None
+        # HTTP requests take turns (display_http.request).
+        self.requests = asyncio.Lock()
         self._decoder = Decoder()
         # Flow control: bytes written that the display hasn't counted back yet. Its USB driver drops
         # whatever arrives while its receive buffer is full, so writing waits while WINDOW are out.
@@ -141,13 +143,12 @@ class UsbLink:
             channel.inbound.put_nowait(frame.payload)
         elif frame.type == CLOSE:
             self._remote_closed(frame.chan)
-        elif frame.type == DGRAM and self._datagram and not self._datagram.done() and len(frame.payload) >= 2:
-            self._datagram.set_result(frame.payload[2:])
 
     def _remote_closed(self, chan: int) -> None:
         channel = self._channels.get(chan)
-        if not channel:
+        if not channel or channel.remote_closed:
             return
+        channel.remote_closed = True
         if not channel.opened.done():
             channel.opened.set_result(1)
         channel.inbound.put_nowait(None)
@@ -160,8 +161,6 @@ class UsbLink:
         self._loop.remove_reader(self._fd)
         for chan in list(self._channels):
             self._remote_closed(chan)
-        if self._datagram and not self._datagram.done():
-            self._datagram.set_exception(LinkClosed(str(error)))
         try:
             self._serial.close()
         except (OSError, serial.SerialException):
@@ -198,10 +197,13 @@ class UsbLink:
         return theirs
 
     async def _to_display(self, channel: _Channel) -> None:
-        """Bytes written to the socket go to the display as DATA; its closing sends CLOSE."""
+        """Bytes written to the socket go to the display as DATA; its closing sends CLOSE. After the
+        display closed the channel (say, it answered before reading the whole body), the rest is
+        read and dropped, so the writer isn't left waiting."""
         try:
             while data := await self._loop.sock_recv(channel.sock, MAX_PAYLOAD):
-                self._send(DATA, channel.chan, data)
+                if not channel.remote_closed:
+                    self._send(DATA, channel.chan, data)
         except OSError:
             pass
         self._send(CLOSE, channel.chan)
@@ -219,12 +221,3 @@ class UsbLink:
             channel.sock.shutdown(socket.SHUT_WR)
         except OSError:
             pass
-
-    # -- datagrams -----------------------------------------------------------------------------
-    async def datagram(self, port: int, payload: bytes, timeout: float = 2.0) -> bytes:
-        """Sends one UDP datagram to `port` on the display and returns its reply."""
-        if self.closed.done():
-            raise LinkClosed(str(self.closed.result()))
-        self._datagram = self._loop.create_future()
-        self._send(DGRAM, 0, port.to_bytes(2, "little") + payload)
-        return await asyncio.wait_for(self._datagram, timeout)

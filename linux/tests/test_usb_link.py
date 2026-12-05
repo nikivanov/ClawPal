@@ -1,5 +1,5 @@
 """The USB link against a fake display on a pseudo-terminal: channels, data both ways, close and refusal,
-datagrams, and a display reset."""
+and a display reset."""
 import asyncio
 import os
 import unittest
@@ -9,7 +9,7 @@ from clawpal_linux.usb_link import UsbLink
 
 
 class FakeDisplay:
-    """Answers like buddy_usb_link.c: OPENED for port 42171, echoes DATA in upper case, answers datagrams."""
+    """Answers like buddy_usb_link.c: OPENED for port 42171, echoes DATA in upper case."""
 
     def __init__(self, master: int) -> None:
         self.master = master
@@ -33,8 +33,6 @@ class FakeDisplay:
                 self.send(frame.OPENED, f.chan, bytes([0 if ok else 1]))
             elif f.type == frame.DATA and self.echo:
                 self.send(frame.DATA, f.chan, f.payload.upper())
-            elif f.type == frame.DGRAM:
-                self.send(frame.DGRAM, 0, f.payload[:2] + b"pong:" + f.payload[2:])
 
     def close(self):
         asyncio.get_running_loop().remove_reader(self.master)
@@ -52,8 +50,7 @@ class UsbLinkTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_link(self):
         async with UsbLink(os.ttyname(self.slave)) as link:
-            reply = await link.datagram(42170, b"ping")
-            self.assertEqual(reply, b"pong:ping")
+            await asyncio.sleep(0.1)
             self.assertEqual(self.display.frames[0].type, frame.RESET, "the link starts with RESET")
 
             sock = await link.open_channel(42171)
@@ -102,6 +99,24 @@ class UsbLinkTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(0.05)
             self.assertGreater(self.display.read_bytes, 28000)
             sock.close()
+
+    async def test_an_answer_before_the_body_ends_reaches_the_reader(self):
+        # The display's server can answer (a 401, say) and close without reading a 70 KB body; the
+        # reader gets that answer, the writer isn't left waiting, and the rest stays on the PC.
+        self.display.echo = False
+        async with UsbLink(os.ttyname(self.slave)) as link:
+            sock = await link.open_channel(42171)
+            chan = next(f.chan for f in self.display.frames if f.type == frame.OPEN)
+            self.display.send(frame.DATA, chan, b"HTTP/1.1 401 Unauthorized\r\n\r\n")
+            self.display.send(frame.CLOSE, chan)
+            reader, writer = await asyncio.open_connection(sock=sock)
+            self.assertEqual(await asyncio.wait_for(reader.read(), 2), b"HTTP/1.1 401 Unauthorized\r\n\r\n")
+            writer.write(b"x" * 70000)
+            await asyncio.wait_for(writer.drain(), 2)
+            writer.close()
+            await asyncio.sleep(0.2)
+            self.assertFalse([f for f in self.display.frames if f.type == frame.DATA and f.chan == chan],
+                             "nothing more is sent on a channel the display closed")
 
     async def test_display_reset_ends_open_channels(self):
         async with UsbLink(os.ttyname(self.slave)) as link:

@@ -69,6 +69,7 @@ static void usb_frame_checks(void)
               "usb frame: CREDIT counts bytes back; the next type is still refused");
     }
     memset(payload, 0x41, sizeof(payload));
+    check(buddy_usb_encode(6, 0, NULL, 0, encoded, sizeof(encoded)) == 0, "usb frame: the retired DGRAM type is refused");
     check(buddy_usb_encode(BUDDY_USB_DATA, 0, payload, BUDDY_USB_MAX_PAYLOAD + 1, encoded, sizeof(encoded)) == 0 &&
           buddy_usb_encode(9, 0, NULL, 0, encoded, sizeof(encoded)) == 0 &&
           buddy_usb_encode(BUDDY_USB_DATA, 0, payload, 10, encoded, 8) == 0,
@@ -86,7 +87,8 @@ static void usb_frame_checks(void)
         uint8_t byte = (seed >> 16) & 0xFF;
         if ((seed >> 8) % 97 == 0) byte = 0;
         if (buddy_usb_decoder_feed(&decoder, byte, &frame) &&
-            (frame.type < BUDDY_USB_RESET || frame.type > BUDDY_USB_DGRAM || frame.length > BUDDY_USB_MAX_PAYLOAD)) sane = false;
+            (((frame.type < BUDDY_USB_RESET || frame.type > BUDDY_USB_CLOSE) && frame.type != BUDDY_USB_CREDIT) ||
+             frame.length > BUDDY_USB_MAX_PAYLOAD)) sane = false;
     }
     check(sane, "usb frame: 2 million random bytes decode safely");
 }

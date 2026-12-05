@@ -83,7 +83,8 @@ unsigned builds only: `--waveshare-4.3` for the Waveshare 4.3 without the B, whi
 `--demo-feed`, which starts no Wi-Fi and drives the display from made-up `pc.stats` frames
 (`firmware/main/network/buddy_demo_frame.c`, checked by `tests/firmware_host`).
 `--usb-link` (which implies `--unsigned`) lets the PC reach the display's own HTTP server through
-its USB port, with the same signed protocol; the console and logs move to the UART port. The
+its USB port, without the pairing token and signed requests (see the protocol reference's
+"Over USB"); the console and logs move to the UART port. The
 display's servers then accept only the USB link. Its Wi-Fi is for its own internet (weather and
 time) and is set up on the screen in the Wi-Fi app (`firmware/main/apps/wifi`,
 `firmware/main/network/buddy_wifi.c`); there is no setup hotspot. The Linux host in

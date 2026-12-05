@@ -1,6 +1,6 @@
-"""The host's config file, shared with scripts/write-display-settings.py, which writes the pairing token.
+"""The host's config file.
 
-    {"token": "<64 hex>", "port": "/dev/ttyACM0",
+    {"port": "/dev/ttyACM0",
      "location": {"name": "Kraków", "latitude": 50.06, "longitude": 19.94, "region": "...", "country": "..."}}
 """
 from __future__ import annotations
@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .location import Place, valid_coordinates
-from .protocol import is_lower_hex
 
 DEFAULT_PATH = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "clawpal" / "linux.json"
 
@@ -22,7 +21,6 @@ class ConfigError(Exception):
 
 @dataclass(frozen=True)
 class Config:
-    token: str
     port: str | None
     claude_live_limits: bool = False
 
@@ -34,11 +32,7 @@ def load(path: Path = DEFAULT_PATH) -> Config:
         values = {}
     except (OSError, ValueError) as error:
         raise ConfigError(f"{path}: {error}") from error
-    token = values.get("token", "")
-    if not is_lower_hex(token, 64):
-        raise ConfigError(f"No pairing token in {path}. Pair the display over USB first:\n"
-                          "  python scripts/write-display-settings.py --port /dev/ttyACM0")
-    return Config(token, values.get("port"), values.get("claude_live_limits") is True)
+    return Config(values.get("port"), values.get("claude_live_limits") is True)
 
 
 def load_location(path: Path = DEFAULT_PATH) -> Place | None:

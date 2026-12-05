@@ -50,6 +50,8 @@ class FrameTests(unittest.TestCase):
             frame.encode(frame.DATA, 0, b"x" * (frame.MAX_PAYLOAD + 1))
         with self.assertRaises(ValueError):
             frame.encode(9, 0)
+        with self.assertRaises(ValueError):
+            frame.encode(6, 0)  # the retired DGRAM
 
     def test_endless_frame_recovers(self):
         decoder = frame.Decoder()
@@ -61,7 +63,7 @@ class FrameTests(unittest.TestCase):
         decoder = frame.Decoder()
         for _ in range(200):
             for f in decoder.feed(bytes(rng.choice((0, rng.randrange(256))) for _ in range(500))):
-                self.assertTrue(frame.RESET <= f.type <= frame.DGRAM and len(f.payload) <= frame.MAX_PAYLOAD)
+                self.assertTrue(f.type in frame.TYPES and len(f.payload) <= frame.MAX_PAYLOAD)
 
 
 if __name__ == "__main__":
