@@ -53,7 +53,6 @@ buddy_ui_state_t buddy_ui_get_state(void)
         .game_fps = fps,
         .pc_away = shell.pc_away,
         .needs_you = buddy_agent_app_needs_you(),
-        .install_stage = shell.install_stage,
         .printer_automatic = active == BUDDY_APP_PRINTER && shell.automatic,
         .printer_alert = buddy_printer_app_alert(),
     };

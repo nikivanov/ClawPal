@@ -30,15 +30,11 @@ static bool initialized;
 #define CH422G_OUTPUT_ADDRESS 0x38
 #define CH422G_BACKLIGHT_BIT (1U << 2)
 
-/* EXIO5 switches GPIO19/20 between the USB port and CAN. The 4.3B keeps USB with it high;
- * the 4.3 without the B (like the 5" and 7", board_rgb.c) keeps USB with it low, and loses
- * its USB port about half a second after boot when it is driven high. */
+/* EXIO5 switches GPIO19/20 between the USB port and CAN. The 4.3 without the B keeps USB with it
+ * low, and loses its USB port about half a second after boot when it is driven high (the 4.3B's
+ * setting, which this file started from). */
 #define CH422G_USB_SEL_BIT (1U << 5)
-#if CLAWPAL_WAVESHARE_43
 #define CH422G_USB_SEL 0
-#else
-#define CH422G_USB_SEL CH422G_USB_SEL_BIT
-#endif
 
 /* Vendor startup: LCD and touch reset deasserted; unused external IO stable. */
 static uint8_t ch422g_outputs = (0x2E & ~CH422G_USB_SEL_BIT) | CH422G_USB_SEL;
@@ -93,7 +89,7 @@ esp_err_t board_init(void)
         return ESP_ERR_INVALID_STATE;
     }
 
-    ESP_LOGI(TAG, "Waveshare ESP32-S3-Touch-LCD-4.3B: 800x480 RGB565, GT911");
+    ESP_LOGI(TAG, "Waveshare ESP32-S3-Touch-LCD-4.3: 800x480 RGB565, GT911");
     esp_lcd_panel_handle_t panel = NULL;
     const esp_lcd_rgb_panel_config_t panel_config = {
         .clk_src = LCD_CLK_SRC_DEFAULT,

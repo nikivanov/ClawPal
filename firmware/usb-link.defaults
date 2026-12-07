@@ -1,5 +1,0 @@
-# Applied by `scripts/build-firmware.py --usb-link`: the USB port carries the PC link's frames
-# (main/network/buddy_usb_link.h), so the console, logs and crash output use UART0, the board's
-# UART port, and nothing else writes to the USB port.
-CONFIG_ESP_CONSOLE_UART_DEFAULT=y
-CONFIG_ESP_CONSOLE_SECONDARY_NONE=y

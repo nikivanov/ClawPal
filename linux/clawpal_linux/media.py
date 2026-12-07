@@ -1,6 +1,6 @@
 """The Media app's PC side: what is playing, from any MPRIS player on the session D-Bus (the interface
 GNOME's own media controls use), and the display's play/pause, skip, seek, shuffle, repeat and volume
-taps sent back to it. A port of companion/MediaSessions.cs; the wire is the same `music` object.
+taps sent back to it. Ported from the Windows companion's MediaSessions.cs (since removed); the wire is the same `music` object.
 
 Players are read once a second. A playing one wins, the one that started playing last first; otherwise
 the one that played last. The cover comes from the track's `mpris:artUrl`, cut to a 160 px square.

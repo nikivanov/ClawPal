@@ -61,13 +61,12 @@ static void refresh_alert(buddy_print_alert_t alert, unsigned index)
 {
     const buddy_app_env_t *env = buddy_ui_env();
     const buddy_printers_t *printers = &env->stats->printers;
-    if (alert == BUDDY_PRINT_ALERT_NONE || index >= printers->count || env->connection == BUDDY_PROVISIONING) {
+    if (alert == BUDDY_PRINT_ALERT_NONE || index >= printers->count) {
         if (!pa.alert_id) return;
         const buddy_printer_t *current = NULL;
         for (unsigned i = 0; printers->present && i < printers->count; ++i)
             if (printers->items[i].id == pa.alert_id) current = &printers->items[i];
-        if (!current || env->connection == BUDDY_PROVISIONING ||
-            (current->state != pa.alert_state && buddy_print_active(current->state))) hide_alert();
+        if (!current || (current->state != pa.alert_state && buddy_print_active(current->state))) hide_alert();
         return;
     }
     const buddy_printer_t *p = &printers->items[index];
@@ -116,7 +115,6 @@ static void update_late(void)
 static void connection(buddy_connection_state_t state)
 {
     buddy_printer_page_update(NULL, state == BUDDY_PC_CONNECTED && buddy_ui_env()->have_stats);
-    if (state == BUDDY_PROVISIONING) hide_alert();
 }
 
 static void settings(const buddy_settings_t *settings, bool enabled)

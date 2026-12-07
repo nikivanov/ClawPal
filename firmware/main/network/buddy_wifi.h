@@ -1,5 +1,5 @@
 #pragma once
-/* The display's own Wi-Fi in USB-link builds: internet only (weather, time), never the PC's way in.
+/* The display's own Wi-Fi: internet only (weather, time), never the PC's way in (that is the USB link).
  *
  * Station mode only, no setup hotspot. The saved network ("ssid"/"password" in the "buddy" NVS
  * namespace, the same keys the setup page wrote) is joined at start and rejoined with backoff
@@ -7,8 +7,7 @@
  * and saved only once it gives the display an address, so a typo never replaces a working one.
  *
  * Every function returns at once and may be called from the UI task; results arrive in
- * buddy_wifi_status(), which the app polls. In other builds Wi-Fi belongs to buddy_network.c
- * (with its setup hotspot) and buddy_wifi_supported() is false. */
+ * buddy_wifi_status(), which the app polls. */
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -47,7 +46,6 @@ typedef struct {
     char join_ssid[33];        /* the network the last join was for */
 } buddy_wifi_status_t;
 
-bool buddy_wifi_supported(void);
 /* Starts the driver and joins the saved network (USB-link builds; buddy_network_start calls it). */
 int buddy_wifi_start(void);
 void buddy_wifi_status(buddy_wifi_status_t *out);

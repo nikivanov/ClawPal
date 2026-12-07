@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 #define ESP_PANEL_USE_1024_600_LCD           (0)     // 0: 800x480, 1: 1024x600
-// Touch is always enabled by board.c for the 4.3B.
+// Touch is always enabled by board.c.
 
 /**
  * LVGL related parameters, can be adjusted by users

@@ -13,6 +13,7 @@
 #include "buddy_app.h"
 #include "buddy_plugin_backend.h"
 #include "buddy_plugin_host.h"
+#include "buddy_wifi.h"
 #include "cJSON.h"
 #include "clawpal_plugin.h"
 #include "esp_attr.h"
@@ -499,8 +500,8 @@ static void http_task(void *arg)
 
 bool bp_network_up(void)
 {
-    buddy_connection_state_t state = buddy_ui_env()->connection;
-    return state == BUDDY_WIFI_READY || state == BUDDY_PC_CONNECTED || state == BUDDY_PC_OFFLINE;
+    /* The internet is the display's own Wi-Fi; the PC is on USB. */
+    return buddy_wifi_connected();
 }
 
 int bp_http_get(unsigned slot, uint32_t generation, const char *url, size_t max_bytes)

@@ -500,8 +500,6 @@ static const char *status(char *buffer, size_t size, bool home)
     return buffer;
 }
 
-static bool offered(void) { return buddy_wifi_supported(); }
-
 /* Three arcs over a dot, the usual Wi-Fi mark, drawn as line art. */
 static void icon(buddy_icon_pen_t *pen)
 {
@@ -522,5 +520,5 @@ const buddy_app_def_t buddy_wifi_app = {
     .sizes = BUDDY_APP_SIZE_WIDE,
     .icon = icon,
     .create = create, .theme = theme, .show = show, .tick = tick,
-    .status = status, .offered = offered,
+    .status = status,
 };

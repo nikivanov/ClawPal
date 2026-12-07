@@ -1,16 +1,11 @@
 #include "buddy_language.h"
 #include "buddy_settings.h"
-#include "buddy_update.h"
 #include "buddy_network.h"
 #include "buddy_telemetry_parse.h"
 #include "buddy_app.h"
-#include "buddy_auth.h"
 #include "buddy_usb_link.h"
 #include "buddy_wifi.h"
 
-#ifndef CLAWPAL_USB_LINK
-#define CLAWPAL_USB_LINK 0
-#endif
 #include "esp_app_desc.h"
 #include "board.h"
 #include "buddy_ui.h"
@@ -44,26 +39,18 @@
 #include "esp_mac.h"
 #include "esp_netif.h"
 #include "esp_partition.h"
-#include "esp_random.h"
 #include "esp_system.h"
 #include "esp_timer.h"
-#include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/event_groups.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "lwip/inet.h"
-#include "nvs.h"
 #include "lvgl.h"
 
-#define DISCOVERY_PORT 42170
 #define MONITOR_PORT 42171
 #define MAX_MESSAGE 6144
-#define CONNECTED_BIT BIT0
-#define RESTART_BIT BIT1
 #define PC_TIMEOUT_US (10LL * 1000 * 1000)
-#define SETUP_FALLBACK_US (60LL * 1000 * 1000)
 #define CONTROL_QUEUE_TIMEOUT_US (3LL * 1000 * 1000)
 /* Album covers are square RGB565 images; the companion scales them to fit. */
 #define ART_MIN_SIZE 16
@@ -101,23 +88,9 @@ typedef struct {
 
 static const char *TAG = "buddy_net";
 static buddy_network_callbacks_t callbacks;
-static EventGroupHandle_t events;
 static SemaphoreHandle_t state_lock;
-#if !CLAWPAL_USB_LINK
-static esp_netif_t *station_interface;
-#endif
 static httpd_handle_t monitor_server;
-static httpd_handle_t setup_server;
-static char station_ssid[33];
-static char station_password[65];
-#if !CLAWPAL_USB_LINK
-static char shared_token[65];
-#endif
-static char setup_password[65];
 static char device_id[13];
-static char setup_ssid[33];
-static char station_ip[16];
-static bool provisioning;
 static bool has_report;
 static int companion_fd = -1;
 static uint32_t companion_generation;
@@ -127,214 +100,25 @@ static music_command_t pending_music_command;
 static bool music_command_pending;
 static uint32_t next_music_control_id;
 static int64_t last_frame_us;
-static int64_t disconnected_since_us;
 static buddy_connection_state_t published_state = (buddy_connection_state_t)-1;
-static const char websocket_authorized;
-#if !CLAWPAL_USB_LINK
-static SemaphoreHandle_t auth_mutex;
-#endif
-
-/* Firmware and Wi-Fi changes need a tap on the display. Requests are signed (see
- * buddy_auth.h), but LAN traffic is not encrypted, and someone who learned the
- * pairing token elsewhere must still not be able to replace either remotely. */
-#define CONFIRM_PROMPT_US 60000000LL
-#define CONFIRM_GRANT_US 120000000LL
-#define CONFIRM_DENIED_US 15000000LL
-static portMUX_TYPE confirm_lock = portMUX_INITIALIZER_UNLOCKED;
-static buddy_confirm_action_t confirm_pending, confirm_granted, confirm_denied;
-static int64_t confirm_pending_until, confirm_granted_until, confirm_denied_until;
+/* Marks a session that came in through the WebSocket handshake, not a plain GET. */
+static const char websocket_session;
 
 static void publish_state(buddy_connection_state_t state, const char *detail)
 {
     published_state = state;
-    if (callbacks.on_state) {
-        char ip[sizeof(station_ip)];
-        xSemaphoreTake(state_lock, portMAX_DELAY);
-        strlcpy(ip, station_ip, sizeof(ip));
-        xSemaphoreGive(state_lock);
-        callbacks.on_state(state, station_ssid, ip, detail ? detail : "");
-    }
+    if (callbacks.on_state) callbacks.on_state(state, "", "", detail ? detail : "");
 }
 
-static esp_err_t load_string(nvs_handle_t nvs, const char *name, char *out, size_t capacity)
+static void keep_session_marker(void *context)
 {
-    size_t size = capacity;
-    out[0] = '\0';
-    esp_err_t result = nvs_get_str(nvs, name, out, &size);
-    if (result == ESP_ERR_NVS_NOT_FOUND) {
-        return ESP_OK;
-    }
-    return result;
+    /* The marker has static storage, so HTTPD must not free it. */
 }
 
-static void random_hex(char *out, size_t bytes)
+static esp_err_t websocket_handshake(httpd_req_t *request)
 {
-    const char hex[] = "0123456789abcdef";
-    uint8_t random[32];
-    esp_fill_random(random, bytes);
-    for (size_t i = 0; i < bytes; ++i) {
-        out[2 * i] = hex[random[i] >> 4];
-        out[2 * i + 1] = hex[random[i] & 15];
-    }
-    out[2 * bytes] = '\0';
-    memset(random, 0, sizeof(random));
-}
-
-static bool is_hex_string(const char *value, size_t expected_length)
-{
-    if (strlen(value) != expected_length) {
-        return false;
-    }
-    for (size_t i = 0; i < expected_length; ++i) {
-        if (!isxdigit((unsigned char)value[i])) {
-            return false;
-        }
-    }
-    return true;
-}
-
-static esp_err_t load_settings(void)
-{
-    nvs_handle_t nvs;
-    ESP_RETURN_ON_ERROR(nvs_open("buddy", NVS_READWRITE, &nvs), TAG, "Open settings");
-    esp_err_t result = load_string(nvs, "ssid", station_ssid, sizeof(station_ssid));
-    if (result == ESP_OK) result = load_string(nvs, "password", station_password, sizeof(station_password));
-    if (result == ESP_OK) result = load_string(nvs, "setup_key", setup_password, sizeof(setup_password));
-#if !CLAWPAL_USB_LINK
-    if (result == ESP_OK) result = load_string(nvs, "token", shared_token, sizeof(shared_token));
-    if (result == ESP_OK && !is_hex_string(shared_token, 64)) {
-        random_hex(shared_token, 32);
-        result = nvs_set_str(nvs, "token", shared_token);
-    }
-#endif
-    if (result == ESP_OK && (strlen(setup_password) < 8 || strlen(setup_password) > 63)) {
-        random_hex(setup_password, 8);
-        result = nvs_set_str(nvs, "setup_key", setup_password);
-    }
-    if (result == ESP_OK) result = nvs_commit(nvs);
-    nvs_close(nvs);
-    return result;
-}
-
-/* The largest body read only to be thrown away: the biggest upload (a camera still) with room. */
-#define REFUSED_BODY_MAX (128 * 1024)
-
-/* A refusal closes the connection (the handler returns ESP_FAIL). Closing with the body unread makes
- * lwIP reset it, which throws away the part of the answer still waiting to go out, so the PC would
- * see the connection closed without an answer. A body of upload size is read and dropped first. */
-static void discard_body(httpd_req_t *request)
-{
-    if (request->content_len > REFUSED_BODY_MAX) return;
-    char scrap[256];
-    for (size_t left = request->content_len; left;) {
-        int n = httpd_req_recv(request, scrap, left < sizeof(scrap) ? left : sizeof(scrap));
-        if (n <= 0) return;
-        left -= (size_t)n;
-    }
-}
-
-#if CLAWPAL_USB_LINK
-/* Over the USB link this server takes connections from the link only (loopback_only), and whoever
- * holds the USB port can reflash the display anyway, so requests are not signed: no pairing token,
- * challenges or body hashes. */
-static esp_err_t require_auth(httpd_req_t *request)
-{
-    (void)request;
-    return ESP_OK;
-}
-
-static bool body_as_signed(httpd_req_t *request, const void *body, size_t length)
-{
-    (void)request;
-    (void)body;
-    (void)length;
-    return true;
-}
-#else
-static void auth_lock(void) { xSemaphoreTake(auth_mutex, portMAX_DELAY); }
-static void auth_unlock(void) { xSemaphoreGive(auth_mutex); }
-
-/* The body hash the request was signed with; no header means an empty body. */
-static bool declared_body_hash(httpd_req_t *request, char out[65])
-{
-    size_t length = httpd_req_get_hdr_value_len(request, "X-ClawPal-Body-SHA256");
-    if (length == 0) {
-        strlcpy(out, BUDDY_AUTH_EMPTY_BODY, 65);
-        return true;
-    }
-    return length == 64 && httpd_req_get_hdr_value_str(request, "X-ClawPal-Body-SHA256", out, 65) == ESP_OK &&
-           buddy_auth_is_hex(out, 64);
-}
-
-static bool authenticated(httpd_req_t *request)
-{
-    char authorization[160], body_hash[65];
-    size_t length = httpd_req_get_hdr_value_len(request, "Authorization");
-    const char *method = request->method == HTTP_GET ? "GET" : request->method == HTTP_POST ? "POST" : NULL;
-    if (!method || length == 0 || length >= sizeof(authorization) ||
-        httpd_req_get_hdr_value_str(request, "Authorization", authorization, sizeof(authorization)) != ESP_OK ||
-        !declared_body_hash(request, body_hash)) return false;
-    buddy_auth_result_t result = buddy_auth_verify(authorization, method, request->uri, body_hash, esp_timer_get_time());
-    if (result != BUDDY_AUTH_OK) ESP_LOGW(TAG, "Refused %s %s (%d)", method, request->uri, (int)result);
-    return result == BUDDY_AUTH_OK;
-}
-
-static esp_err_t require_auth(httpd_req_t *request)
-{
-    if (authenticated(request)) return ESP_OK;
-    discard_body(request);
-    httpd_resp_set_status(request, "401 Unauthorized");
-    httpd_resp_set_hdr(request, "WWW-Authenticate", "ClawPal-HMAC");
-    httpd_resp_sendstr(request, BT(BT_AUTHENTICATION_REQUIRED));
-    return ESP_FAIL;
-}
-
-/* The signature covers the declared hash; the body must be the bytes it described. */
-static bool body_as_signed(httpd_req_t *request, const void *body, size_t length)
-{
-    char declared[65], actual[65];
-    return declared_body_hash(request, declared) && buddy_auth_body_hash(body, length, actual) && strcmp(declared, actual) == 0;
-}
-#endif
-
-void buddy_network_confirm_result(buddy_confirm_action_t action, bool approved)
-{
-    int64_t now = esp_timer_get_time();
-    taskENTER_CRITICAL(&confirm_lock);
-    if (action != BUDDY_CONFIRM_NONE && confirm_pending == action && now < confirm_pending_until) {
-        confirm_pending = BUDDY_CONFIRM_NONE;
-        if (approved) { confirm_granted = action; confirm_granted_until = now + CONFIRM_GRANT_US; }
-        else { confirm_denied = action; confirm_denied_until = now + CONFIRM_DENIED_US; }
-    }
-    taskEXIT_CRITICAL(&confirm_lock);
-}
-
-/* One approval authorizes exactly one request. */
-static esp_err_t require_confirmation(httpd_req_t *request, buddy_confirm_action_t action)
-{
-    int64_t now = esp_timer_get_time();
-    taskENTER_CRITICAL(&confirm_lock);
-    bool granted = confirm_granted == action && now < confirm_granted_until;
-    if (granted) confirm_granted = BUDDY_CONFIRM_NONE;
-    taskEXIT_CRITICAL(&confirm_lock);
-    if (granted) return ESP_OK;
-    discard_body(request);
-    httpd_resp_set_status(request, "403 Forbidden");
-    httpd_resp_set_hdr(request, "X-ClawPal-Confirm", "required");
-    httpd_resp_sendstr(request, BT(BT_CONFIRM_ON_DISPLAY_FIRST));
-    return ESP_FAIL;
-}
-
-static void preserve_auth_marker(void *context)
-{
-    /* Marker has static storage, so HTTPD must not free it. */
-}
-
-static esp_err_t websocket_auth(httpd_req_t *request)
-{
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
-    request->sess_ctx = (void *)&websocket_authorized;
-    request->free_ctx = preserve_auth_marker;
+    request->sess_ctx = (void *)&websocket_session;
+    request->free_ctx = keep_session_marker;
     return ESP_OK;
 }
 
@@ -406,8 +190,7 @@ static void send_music_command(void *argument)
     if (valid) command = pending_music_command;
     if (music_command_pending && pending_music_command.id == id) music_command_pending = false;
     xSemaphoreGive(state_lock);
-    if (!valid || !(xEventGroupGetBits(events) & CONNECTED_BIT) ||
-        httpd_ws_get_fd_info(monitor_server, command.fd) != HTTPD_WS_CLIENT_WEBSOCKET) return;
+    if (!valid || httpd_ws_get_fd_info(monitor_server, command.fd) != HTTPD_WS_CLIENT_WEBSOCKET) return;
 
     const char *action = music_action_name(command.action);
     if (!action) return;
@@ -449,7 +232,7 @@ static void music_control_task(void *argument)
 
 bool buddy_network_music_control(const char *action, uint32_t value)
 {
-    if (!action || !state_lock || !events || !music_command_queue || !monitor_server) return false;
+    if (!action || !state_lock || !music_command_queue || !monitor_server) return false;
     music_action_t selected;
     if (strcmp(action, "play_pause") == 0) selected = MUSIC_PLAY_PAUSE;
     else if (strcmp(action, "next") == 0) selected = MUSIC_NEXT;
@@ -473,7 +256,7 @@ bool buddy_network_music_control(const char *action, uint32_t value)
         (selected == MUSIC_MIXER_MUTE && (value >> 1) > BUDDY_MIXER_MAX_ID) ||
         (selected == MUSIC_PIN_REMOVE && (value < 1 || value > 255))) return false;
     if (!music_action_valued(selected)) value = 0;
-    if (!(xEventGroupGetBits(events) & CONNECTED_BIT) || xSemaphoreTake(state_lock, 0) != pdTRUE) return false;
+    if (xSemaphoreTake(state_lock, 0) != pdTRUE) return false;
     int64_t now = esp_timer_get_time();
     expire_music_command_locked(now);
     if (companion_fd < 0 || !has_report || now - last_frame_us > PC_TIMEOUT_US ||
@@ -493,7 +276,6 @@ bool buddy_network_music_control(const char *action, uint32_t value)
     return accepted;
 }
 
-#if CLAWPAL_USB_LINK
 /* The PC's only way in is the USB link, which reaches this server over loopback. With the display
  * on Wi-Fi for the internet, a connection from anywhere else is turned away before it is read. */
 static esp_err_t loopback_only(httpd_handle_t server, int fd)
@@ -514,7 +296,6 @@ static esp_err_t loopback_only(httpd_handle_t server, int fd)
 #endif
     return ESP_FAIL;
 }
-#endif
 
 static void close_session(httpd_handle_t server, int fd)
 {
@@ -533,7 +314,7 @@ static esp_err_t websocket_handler(httpd_req_t *request)
     int fd = httpd_req_to_sockfd(request);
     if (request->method == HTTP_GET) {
         /* An ordinary HTTP GET does not run the WebSocket pre-handshake callback. */
-        if (request->sess_ctx != &websocket_authorized) {
+        if (request->sess_ctx != &websocket_session) {
             httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, BT(BT_AUTHENTICATED_WEBSOCKET_UPGRADE_REQUIRED));
             return ESP_FAIL;
         }
@@ -547,11 +328,7 @@ static esp_err_t websocket_handler(httpd_req_t *request)
         if (previous_fd >= 0 && previous_fd != fd) {
             httpd_sess_trigger_close(monitor_server, previous_fd);
         }
-#if CLAWPAL_USB_LINK
         ESP_LOGI(TAG, "PC connected over USB");
-#else
-        ESP_LOGI(TAG, "Authenticated companion connected");
-#endif
         return ESP_OK;
     }
     xSemaphoreTake(state_lock, portMAX_DELAY);
@@ -687,7 +464,6 @@ static void system_health(char *out, size_t size)
 
 static esp_err_t health_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     if (!board_lvgl_lock(1000)) {
         return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, BT(BT_DISPLAY_BUSY));
     }
@@ -708,7 +484,7 @@ static esp_err_t health_handler(httpd_req_t *request)
         "{\"type\":\"buddy.health\",\"v\":1,\"id\":\"%s\",\"state\":%d,\"version\":\"%s\",\"system\":%s,"
         "\"ui\":{\"app\":\"%s\",\"automatic\":%s,\"menu_open\":%s,"
         "\"dimmed\":%s,\"screen_off\":%s,\"night_hours\":%s,\"display_idle_ms\":%lu,"
-        "\"transition\":%s,\"has_stats\":%s,\"auto_open_apps\":%s,\"away\":%s,\"needs_you\":%s,\"install_stage\":%lu,\"last_stats_age_ms\":%lu,"
+        "\"transition\":%s,\"has_stats\":%s,\"auto_open_apps\":%s,\"away\":%s,\"needs_you\":%s,\"last_stats_age_ms\":%lu,"
         "\"music\":{\"running\":%s,\"available\":%s,\"automatic\":%s},"
         "\"codex\":{\"running\":%s,\"available\":%s,\"stale\":%s,\"automatic\":%s,"
         "\"tasks_available\":%s,\"tasks_stale\":%s,\"working_count\":%lu,\"task_count\":%lu},"
@@ -733,7 +509,6 @@ static esp_err_t health_handler(httpd_req_t *request)
         ui_state.auto_open_apps ? "true" : "false",
         ui_state.pc_away ? "true" : "false",
         ui_state.needs_you ? "true" : "false",
-        (unsigned long)ui_state.install_stage,
         (unsigned long)ui_state.last_stats_age_ms,
         ui_state.music_running ? "true" : "false",
         ui_state.music_available ? "true" : "false",
@@ -781,7 +556,6 @@ static esp_err_t health_handler(httpd_req_t *request)
 /* The raw ELF core dump from the last crash, for `idf.py coredump-info`. */
 static esp_err_t core_dump_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     const esp_partition_t *partition = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, NULL);
     size_t address, size;
     if (!partition || strcmp(core_dump_state(), "present") != 0 || esp_core_dump_image_get(&address, &size) != ESP_OK ||
@@ -812,7 +586,6 @@ static bool header_number(httpd_req_t *request, const char *name, unsigned long 
  * Telemetry names the cover by X-ClawPal-Art-Id; the music page shows it while they match. */
 static esp_err_t art_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     unsigned long id, size;
     if (!header_number(request, "X-ClawPal-Art-Id", 1, INT_MAX, &id) ||
         !header_number(request, "X-ClawPal-Art-Size", ART_MIN_SIZE, ART_MAX_SIZE, &size) ||
@@ -826,10 +599,6 @@ static esp_err_t art_handler(httpd_req_t *request)
         if (n <= 0) { ESP_LOGW(TAG, "/art body stopped at %u of %u bytes (%d)", (unsigned)received, (unsigned)request->content_len, n); free(pixels); return ESP_FAIL; }
         received += (size_t)n;
     }
-    if (!body_as_signed(request, pixels, received)) {
-        free(pixels);
-        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Cover does not match its signature");
-    }
     if (!board_lvgl_lock(1000)) {
         free(pixels);
         return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, BT(BT_DISPLAY_BUSY));
@@ -840,8 +609,8 @@ static esp_err_t art_handler(httpd_req_t *request)
     return httpd_resp_sendstr(request, "{\"saved\":true}");
 }
 
-/* Reads a signed body whose length the caller has already bounded. */
-static uint8_t *read_signed_body(httpd_req_t *request, size_t extra)
+/* Reads a body whose length the caller has already bounded; NULL when it doesn't all arrive. */
+static uint8_t *read_body(httpd_req_t *request, size_t extra)
 {
     uint8_t *body = heap_caps_malloc(request->content_len + extra, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!body) { ESP_LOGW(TAG, "%s: no memory for a %u-byte body", request->uri, (unsigned)request->content_len); return NULL; }
@@ -851,21 +620,16 @@ static uint8_t *read_signed_body(httpd_req_t *request, size_t extra)
         if (n <= 0) { ESP_LOGW(TAG, "%s body stopped at %u of %u bytes (%d)", request->uri, (unsigned)received, (unsigned)request->content_len, n); free(body); return NULL; }
         received += (size_t)n;
     }
-    if (!body_as_signed(request, body, received)) {
-        free(body);
-        return NULL;
-    }
     return body;
 }
 
 /* POST /shortcuts: the deck's look (labels, icons, colours). What each tile does stays on the PC. */
 static esp_err_t shortcuts_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     if (request->content_len <= 0 || request->content_len > BUDDY_SHORTCUT_BODY_MAX)
         return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Invalid shortcuts");
-    uint8_t *body = read_signed_body(request, 1);
-    if (!body) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Shortcuts do not match their signature");
+    uint8_t *body = read_body(request, 1);
+    if (!body) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Body not received");
     body[request->content_len] = 0;
     cJSON *json = cJSON_ParseWithLength((const char *)body, request->content_len + 1);
     free(body);
@@ -891,11 +655,10 @@ static esp_err_t shortcuts_handler(httpd_req_t *request)
  * only the timing, so the lines never have to cross Wi-Fi in time with the music. */
 static esp_err_t lyrics_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     if (request->content_len <= 0 || request->content_len > BUDDY_LYRICS_BODY_MAX)
         return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Invalid lyrics");
-    uint8_t *body = read_signed_body(request, 1);
-    if (!body) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Lyrics do not match their signature");
+    uint8_t *body = read_body(request, 1);
+    if (!body) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Body not received");
     body[request->content_len] = 0;
     buddy_lyrics_t *lyrics = heap_caps_malloc(sizeof(*lyrics), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     bool valid = lyrics && buddy_lyrics_parse((const char *)body, request->content_len, lyrics);
@@ -939,7 +702,6 @@ static esp_err_t plugin_error(httpd_req_t *request, buddy_plugin_error_t error)
 /* GET /plugins: what is installed. */
 static esp_err_t plugins_get_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     /* Six plugins with every name, icon line and setting their manifests allow fit in 64 KB. */
     enum { DESCRIBE_MAX = 65536 };
     char *body = heap_caps_malloc(DESCRIBE_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -950,17 +712,15 @@ static esp_err_t plugins_get_handler(httpd_req_t *request)
     return result;
 }
 
-/* POST /plugin?offset=N&total=T: one chunk of a package, in order. The query is signed with the
- * request; each chunk's body is checked against its signed hash, and the last one installs. */
+/* POST /plugin?offset=N&total=T: one chunk of a package, in order; the last one installs. */
 static esp_err_t plugin_upload_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     unsigned long offset, total;
     if (!query_number(request, "offset", BUDDY_PLUGIN_PACKAGE_MAX, &offset) || !query_number(request, "total", BUDDY_PLUGIN_PACKAGE_MAX, &total) ||
         request->content_len <= 0 || request->content_len > BUDDY_PLUGIN_CHUNK_MAX)
         return plugin_error(request, BUDDY_PLUGIN_ERR_UPLOAD);
-    uint8_t *chunk = read_signed_body(request, 0);
-    if (!chunk) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Chunk does not match its signature");
+    uint8_t *chunk = read_body(request, 0);
+    if (!chunk) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Body not received");
     char result[256];
     buddy_plugin_error_t error = buddy_plugins_upload((uint32_t)offset, chunk, (uint32_t)request->content_len, (uint32_t)total, result, sizeof(result));
     free(chunk);
@@ -973,10 +733,9 @@ static esp_err_t plugin_upload_handler(httpd_req_t *request)
  * still waits for a Trust tap on the display. */
 static esp_err_t plugin_id_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     if (request->content_len <= 0 || request->content_len > 128) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Invalid plugin");
-    uint8_t *body = read_signed_body(request, 1);
-    if (!body) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Body does not match its signature");
+    uint8_t *body = read_body(request, 1);
+    if (!body) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Body not received");
     body[request->content_len] = 0;
     cJSON *root = cJSON_ParseWithLength((const char *)body, request->content_len);
     free(body);
@@ -993,10 +752,9 @@ static esp_err_t plugin_id_handler(httpd_req_t *request)
  * the plugin's manifest and kept in the plugin's own storage. */
 static esp_err_t plugin_settings_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     if (request->content_len <= 0 || request->content_len > 2048) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Invalid settings");
-    uint8_t *body = read_signed_body(request, 1);
-    if (!body) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Body does not match its signature");
+    uint8_t *body = read_body(request, 1);
+    if (!body) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Body not received");
     body[request->content_len] = 0;
     cJSON *root = cJSON_ParseWithLength((const char *)body, request->content_len);
     free(body);
@@ -1017,13 +775,12 @@ static esp_err_t plugin_settings_handler(httpd_req_t *request)
  * every pin's JPEG in PSRAM and decodes only the one on screen. */
 static esp_err_t pin_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     unsigned long id;
     if (!header_number(request, "X-ClawPal-Pin-Id", 1, 255, &id) ||
         request->content_len <= 0 || request->content_len > BUDDY_PIN_BODY_MAX)
         return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Invalid pin");
-    uint8_t *jpeg = read_signed_body(request, 0);
-    if (!jpeg) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Pin does not match its signature");
+    uint8_t *jpeg = read_body(request, 0);
+    if (!jpeg) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Body not received");
     uint16_t width, height;
     if (!buddy_pin_jpeg_info(jpeg, request->content_len, &width, &height) ||
         !buddy_pin_size_fits(width, height, BOARD_DISPLAY_WIDTH, BOARD_DISPLAY_HEIGHT)) {
@@ -1045,13 +802,12 @@ static esp_err_t pin_handler(httpd_req_t *request)
  * every few seconds. Decoded before the UI is locked, shown at once. */
 static esp_err_t printer_camera_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     unsigned long id;
     if (!header_number(request, "X-ClawPal-Printer-Id", 1, 255, &id) ||
         request->content_len <= 0 || request->content_len > BUDDY_PRINTER_CAMERA_MAX_BYTES)
         return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Invalid camera still");
-    uint8_t *jpeg = read_signed_body(request, 0);
-    if (!jpeg) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Still does not match its signature");
+    uint8_t *jpeg = read_body(request, 0);
+    if (!jpeg) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Body not received");
     buddy_printer_still_t still;
     bool decoded = buddy_printer_camera_decode(jpeg, request->content_len, &still);
     free(jpeg);
@@ -1071,7 +827,6 @@ static esp_err_t printer_camera_handler(httpd_req_t *request)
  * The PC times a few of these to learn how this clock relates to its own. */
 static esp_err_t clock_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     char body[32];
     snprintf(body, sizeof(body), "{\"ms\":%lu}", (unsigned long)lv_tick_get());
     httpd_resp_set_type(request, "application/json");
@@ -1082,14 +837,13 @@ static esp_err_t clock_handler(httpd_req_t *request)
 /* POST /shortcut-icon: one tile's own app icon, for the deck revision it was made for. */
 static esp_err_t shortcut_icon_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     unsigned long rev, slot;
     if (!header_number(request, "X-ClawPal-Shortcut-Rev", 1, BUDDY_SHORTCUT_MAX_REV, &rev) ||
         !header_number(request, "X-ClawPal-Shortcut-Slot", 0, BUDDY_SHORTCUT_SLOTS - 1, &slot) ||
         request->content_len != BUDDY_SHORTCUT_ICON_BYTES)
         return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Invalid icon");
-    uint8_t *pixels = read_signed_body(request, 0);
-    if (!pixels) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Icon does not match its signature");
+    uint8_t *pixels = read_body(request, 0);
+    if (!pixels) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Body not received");
     if (!board_lvgl_lock(1000)) {
         free(pixels);
         return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, BT(BT_DISPLAY_BUSY));
@@ -1104,13 +858,12 @@ static esp_err_t shortcut_icon_handler(httpd_req_t *request)
 /* An Audio channel's app icon, sent once per channel per connection. */
 static esp_err_t mixer_icon_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     unsigned long id;
     if (!header_number(request, "X-ClawPal-Mixer-Id", 0, BUDDY_MIXER_MAX_ID, &id) ||
         request->content_len != BUDDY_SHORTCUT_ICON_BYTES)
         return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Invalid icon");
-    uint8_t *pixels = read_signed_body(request, 0);
-    if (!pixels) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Icon does not match its signature");
+    uint8_t *pixels = read_body(request, 0);
+    if (!pixels) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Body not received");
     if (!board_lvgl_lock(1000)) {
         free(pixels);
         return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, BT(BT_DISPLAY_BUSY));
@@ -1123,7 +876,6 @@ static esp_err_t mixer_icon_handler(httpd_req_t *request)
 
 static esp_err_t snapshot_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     if (!board_lvgl_lock(2000)) {
         return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, BT(BT_DISPLAY_BUSY));
     }
@@ -1145,12 +897,6 @@ static esp_err_t snapshot_handler(httpd_req_t *request)
     return result;
 }
 
-static void settings_restart(void *unused)
-{
-    vTaskDelay(pdMS_TO_TICKS(1200));
-    esp_restart();
-}
-
 static cJSON *read_settings_json(httpd_req_t *request)
 {
     if (request->content_len <= 0 || request->content_len > 1535) return NULL;
@@ -1161,18 +907,18 @@ static cJSON *read_settings_json(httpd_req_t *request)
         received += n;
     }
     body[received] = 0;
-    if (!body_as_signed(request, body, (size_t)received)) return NULL;
     return cJSON_ParseWithLength(body, received + 1);
 }
 
 static esp_err_t settings_get_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     buddy_settings_t settings = buddy_settings_get();
     cJSON *json = buddy_settings_json(&settings);
     if (!json) return ESP_ERR_NO_MEM;
     cJSON_AddStringToObject(json, "version", esp_app_get_description()->version);
-    cJSON_AddStringToObject(json, "wifi_ssid", station_ssid);
+    buddy_wifi_status_t wifi;
+    buddy_wifi_status(&wifi);
+    cJSON_AddStringToObject(json, "wifi_ssid", wifi.ssid);
     cJSON_AddStringToObject(json, "model", CLAWPAL_BOARD_NAME);
     char *response = cJSON_PrintUnformatted(json); cJSON_Delete(json);
     if (!response) return ESP_ERR_NO_MEM;
@@ -1183,7 +929,6 @@ static esp_err_t settings_get_handler(httpd_req_t *request)
 
 static esp_err_t settings_handler(httpd_req_t *request)
 {
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
     cJSON *json = read_settings_json(request); buddy_settings_t settings;
     const cJSON *schema = cJSON_GetObjectItemCaseSensitive(json,"schema");
     bool valid = cJSON_IsNumber(schema) && schema->valuedouble == BUDDY_SETTINGS_SCHEMA && buddy_settings_parse(json, &settings); cJSON_Delete(json);
@@ -1196,111 +941,6 @@ static esp_err_t settings_handler(httpd_req_t *request)
     snprintf(reply, sizeof(reply), "{\"saved\":true,\"restarting\":%s,\"schema\":%d}", restarting ? "true" : "false", BUDDY_SETTINGS_SCHEMA);
     httpd_resp_set_type(request, "application/json");
     return httpd_resp_sendstr(request, reply);
-}
-
-static bool release_version(const char *value)
-{
-    unsigned dots = 0;
-    size_t length = strlen(value);
-    if (length < 5 || length > 15 || !isdigit((unsigned char)value[0]) || !isdigit((unsigned char)value[length - 1])) return false;
-    for (const char *p = value; *p; ++p) {
-        if (*p == '.') { if (p[1] == '.') return false; ++dots; }
-        else if (!isdigit((unsigned char)*p)) return false;
-    }
-    return dots == 2;
-}
-
-/* POST {"action":"firmware"|"wifi"}: shows the prompt, then reports pending, approved or denied.
- * Optional "version" (firmware) or "network" (Wi-Fi) only label the prompt; they authorize nothing. */
-static esp_err_t confirm_handler(httpd_req_t *request)
-{
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
-    cJSON *json = read_settings_json(request);
-    const cJSON *name = cJSON_GetObjectItemCaseSensitive(json, "action");
-    buddy_confirm_action_t action = !cJSON_IsString(name) ? BUDDY_CONFIRM_NONE :
-        strcmp(name->valuestring, "firmware") == 0 ? BUDDY_CONFIRM_FIRMWARE :
-        strcmp(name->valuestring, "wifi") == 0 ? BUDDY_CONFIRM_WIFI : BUDDY_CONFIRM_NONE;
-    char detail[BUDDY_CONFIRM_DETAIL_SIZE] = "";
-    const cJSON *version = cJSON_GetObjectItemCaseSensitive(json, "version");
-    const cJSON *network = cJSON_GetObjectItemCaseSensitive(json, "network");
-    if (action == BUDDY_CONFIRM_FIRMWARE && cJSON_IsString(version) && release_version(version->valuestring))
-        strlcpy(detail, version->valuestring, sizeof(detail));
-    else if (action == BUDDY_CONFIRM_WIFI && cJSON_IsString(network) && network->valuestring[0] && strlen(network->valuestring) <= 32 &&
-             buddy_display_text_valid(network->valuestring, strlen(network->valuestring)))
-        strlcpy(detail, network->valuestring, sizeof(detail));
-    cJSON_Delete(json);
-    if (action == BUDDY_CONFIRM_NONE) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Unknown confirmation");
-    int64_t now = esp_timer_get_time();
-    const char *state = "pending";
-    bool prompt = false;
-    taskENTER_CRITICAL(&confirm_lock);
-    if (confirm_granted == action && now < confirm_granted_until) state = "approved";
-    else if (confirm_denied == action && now < confirm_denied_until) { state = "denied"; confirm_denied = BUDDY_CONFIRM_NONE; }
-    else {
-        if (confirm_pending != action || now >= confirm_pending_until) { confirm_pending = action; confirm_pending_until = now + CONFIRM_PROMPT_US; }
-        prompt = true;
-    }
-    taskEXIT_CRITICAL(&confirm_lock);
-    if (prompt && callbacks.on_confirm) callbacks.on_confirm(action, detail);
-    char response[32];
-    snprintf(response, sizeof(response), "{\"state\":\"%s\"}", state);
-    httpd_resp_set_type(request, "application/json");
-    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
-    return httpd_resp_sendstr(request, response);
-}
-
-static esp_err_t wifi_settings_handler(httpd_req_t *request)
-{
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
-    if (require_confirmation(request, BUDDY_CONFIRM_WIFI) != ESP_OK) return ESP_FAIL;
-    cJSON *json = read_settings_json(request);
-    const cJSON *ssid = cJSON_GetObjectItemCaseSensitive(json, "ssid");
-    const cJSON *password = cJSON_GetObjectItemCaseSensitive(json, "password");
-    bool valid = cJSON_IsString(ssid) && strlen(ssid->valuestring) > 0 && strlen(ssid->valuestring) <= 32 && cJSON_IsString(password);
-    size_t length = valid ? strlen(password->valuestring) : 0;
-    valid = valid && (length == 0 || (length >= 8 && length <= 64));
-    if (valid && length == 64) for (const char *p = password->valuestring; *p; ++p)
-        if (!strchr("0123456789abcdefABCDEF", *p)) valid = false;
-    if (!valid) { cJSON_Delete(json); return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, BT(BT_INVALID_WI_FI_DETAILS)); }
-    nvs_handle_t nvs;
-    esp_err_t result = nvs_open("buddy", NVS_READWRITE, &nvs);
-    if (result == ESP_OK) {
-        result = nvs_set_str(nvs, "ssid", ssid->valuestring);
-        if (result == ESP_OK) result = nvs_set_str(nvs, "password", password->valuestring);
-        if (result == ESP_OK) result = nvs_commit(nvs);
-        nvs_close(nvs);
-    }
-    cJSON_Delete(json);
-    if (result != ESP_OK) return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, BT(BT_COULD_NOT_SAVE_WI_FI));
-    httpd_resp_set_type(request, "application/json");
-    result = httpd_resp_sendstr(request, "{\"saved\":true,\"restarting\":true}");
-    if (xTaskCreate(settings_restart, "settings_restart", 2048, NULL, 2, NULL) != pdPASS) esp_restart();
-    return result;
-}
-
-static esp_err_t firmware_get_handler(httpd_req_t *request)
-{ if(require_auth(request)!=ESP_OK)return ESP_FAIL;return buddy_update_info(request); }
-/* The upload streams too much to buffer, so it is signed with the image hash it
- * declares; buddy_update_upload then refuses any image that does not match it. */
-static bool firmware_body_declared(httpd_req_t *request)
-{
-#if CLAWPAL_USB_LINK
-    (void)request;
-    return true;
-#else
-    char declared[65], image[65];
-    return declared_body_hash(request, declared) &&
-           httpd_req_get_hdr_value_str(request, "X-ClawPal-SHA256", image, sizeof(image)) == ESP_OK &&
-           strcmp(declared, image) == 0;
-#endif
-}
-static esp_err_t firmware_post_handler(httpd_req_t *request)
-{
-    if (require_auth(request) != ESP_OK) return ESP_FAIL;
-    if (!firmware_body_declared(request))
-        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Signed body hash must match the image hash");
-    if (require_confirmation(request, BUDDY_CONFIRM_FIRMWARE) != ESP_OK) return ESP_FAIL;
-    return buddy_update_upload(request);
 }
 
 static esp_err_t start_monitor_server(void)
@@ -1316,27 +956,17 @@ static esp_err_t start_monitor_server(void)
     config.max_uri_handlers = 24;
     config.lru_purge_enable = true;
     config.close_fn = close_session;
-#if CLAWPAL_USB_LINK
     config.open_fn = loopback_only;
-#endif
     config.recv_wait_timeout = 3;
     config.send_wait_timeout = 3;
     ESP_RETURN_ON_ERROR(httpd_start(&monitor_server, &config), TAG, "Monitor HTTP server");
-    const httpd_uri_t firmware_read={.uri="/firmware",.method=HTTP_GET,.handler=firmware_get_handler};
-    const httpd_uri_t firmware_write={.uri="/firmware",.method=HTTP_POST,.handler=firmware_post_handler};
-    ESP_RETURN_ON_ERROR(httpd_register_uri_handler(monitor_server,&firmware_read),TAG,"Firmware read URI");
-    ESP_RETURN_ON_ERROR(httpd_register_uri_handler(monitor_server,&firmware_write),TAG,"Firmware write URI");
     const httpd_uri_t websocket = {
         .uri = "/monitor", .method = HTTP_GET, .handler = websocket_handler,
-        .is_websocket = true, .ws_pre_handshake_cb = websocket_auth,
+        .is_websocket = true, .ws_pre_handshake_cb = websocket_handshake,
         .handle_ws_control_frames = true,
     };
     const httpd_uri_t settings_read = {.uri = "/settings", .method = HTTP_GET, .handler = settings_get_handler};
-    const httpd_uri_t wifi_settings = {.uri = "/wifi", .method = HTTP_POST, .handler = wifi_settings_handler};
     ESP_RETURN_ON_ERROR(httpd_register_uri_handler(monitor_server, &settings_read), TAG, "Read settings URI");
-    ESP_RETURN_ON_ERROR(httpd_register_uri_handler(monitor_server, &wifi_settings), TAG, "Wi-Fi settings URI");
-    const httpd_uri_t confirm = {.uri = "/confirm", .method = HTTP_POST, .handler = confirm_handler};
-    ESP_RETURN_ON_ERROR(httpd_register_uri_handler(monitor_server, &confirm), TAG, "Confirmation URI");
     const httpd_uri_t settings = {.uri = "/settings", .method = HTTP_POST, .handler = settings_handler};
     ESP_RETURN_ON_ERROR(httpd_register_uri_handler(monitor_server, &settings), TAG, "Settings URI");
     const httpd_uri_t health = {.uri = "/health", .method = HTTP_GET, .handler = health_handler};
@@ -1374,393 +1004,58 @@ static esp_err_t start_monitor_server(void)
     return httpd_register_uri_handler(monitor_server, &snapshot);
 }
 
-#if !CLAWPAL_USB_LINK
-static void discovery_task(void *argument)
-{
-    static const char prefix[] = "BUDDYOS_DISCOVER_V1 ";
-    while (true) {
-        int socket_fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
-        if (socket_fd < 0) {
-            vTaskDelay(pdMS_TO_TICKS(5000));
-            continue;
-        }
-        struct sockaddr_in listen_address = {
-            .sin_family = AF_INET, .sin_port = htons(DISCOVERY_PORT),
-            /* Over the USB link discovery arrives on loopback; Wi-Fi is the display's own, not the PC's. */
-            .sin_addr.s_addr = htonl(CLAWPAL_USB_LINK ? INADDR_LOOPBACK : INADDR_ANY),
-        };
-        if (bind(socket_fd, (struct sockaddr *)&listen_address, sizeof(listen_address)) != 0) {
-            close(socket_fd);
-            vTaskDelay(pdMS_TO_TICKS(5000));
-            continue;
-        }
-        while (true) {
-            char request[128];
-            struct sockaddr_in source;
-            socklen_t source_size = sizeof(source);
-            int length = recvfrom(socket_fd, request, sizeof(request) - 1, 0,
-                                  (struct sockaddr *)&source, &source_size);
-            if (length < 0) break;
-            request[length] = '\0';
-            if (!(xEventGroupGetBits(events) & CONNECTED_BIT) ||
-                length != (int)(sizeof(prefix) - 1 + 32) ||
-                memcmp(request, prefix, sizeof(prefix) - 1) != 0) continue;
-            const char *nonce = request + sizeof(prefix) - 1;
-            if (!is_hex_string(nonce, 32)) continue;
-            /* Protocol 2: the reply hands out a challenge for signed requests, and
-             * the proof covers it so it cannot be swapped on the way. */
-            uint8_t random_bytes[16];
-            esp_fill_random(random_bytes, sizeof(random_bytes));
-            char challenge[33], proof[65];
-            buddy_auth_challenge(nonce, random_bytes, esp_timer_get_time(), challenge);
-            if (!buddy_auth_hello_proof(nonce, device_id, MONITOR_PORT, challenge, proof)) continue;
-            char response[280];
-            int response_length = snprintf(response, sizeof(response),
-                "{\"type\":\"buddy.hello\",\"v\":2,\"id\":\"%.12s\",\"name\":\"ClawPal\","
-                "\"port\":%d,\"nonce\":\"%.32s\",\"challenge\":\"%.32s\",\"proof\":\"%.64s\"}",
-                device_id, MONITOR_PORT, nonce, challenge, proof);
-            if (response_length <= 0 || response_length >= sizeof(response)) continue;
-            sendto(socket_fd, response, response_length, 0, (struct sockaddr *)&source, source_size);
-        }
-        close(socket_fd);
-        vTaskDelay(pdMS_TO_TICKS(1000));
-    }
-}
 
-#endif
-
-static esp_err_t send_html_text(httpd_req_t *request,const char *text)
-{
-    for(const char *p=text;*p;p++){
-        const char *escaped=*p=='&'?"&amp;":*p=='<'?"&lt;":*p=='>'?"&gt;":*p=='"'?"&quot;":NULL;
-        esp_err_t result=escaped?httpd_resp_send_chunk(request,escaped,strlen(escaped)):httpd_resp_send_chunk(request,p,1);
-        if(result!=ESP_OK)return result;
-    }
-    return ESP_OK;
-}
-static esp_err_t send_setup_page(httpd_req_t *request,bool connecting)
-{
-    httpd_resp_sendstr_chunk(request,"<!doctype html><html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>");
-    send_html_text(request,BT(BT_SETUP_TITLE));
-    httpd_resp_sendstr_chunk(request,"</title><style>body{background:#101010;color:#f5f1eb;font:17px system-ui;margin:0;padding:28px}main{max-width:440px;margin:40px auto}h1{font-size:36px}p{color:#b1a9a0;line-height:1.5}label{display:block;margin-top:24px}input,button{box-sizing:border-box;width:100%;border:1px solid #39342f;border-radius:10px;padding:16px;font:inherit;margin-top:8px;background:#191919;color:#f5f1eb}button{background:#ff8b4f;color:#101010;margin-top:28px}</style><main><h1>");
-    send_html_text(request,BT(connecting?BT_CONNECTING_HEADING:BT_SETUP_HEADING));httpd_resp_sendstr_chunk(request,"</h1><p>");
-    send_html_text(request,BT(connecting?BT_CONNECTING_DESCRIPTION:BT_SETUP_INTRO));httpd_resp_sendstr_chunk(request,"</p>");
-    if(!connecting){
-        httpd_resp_sendstr_chunk(request,"<form method=post action=/configure><label>");send_html_text(request,BT(BT_NETWORK_NAME));
-        httpd_resp_sendstr_chunk(request,"<input name=ssid required maxlength=32 autocomplete=off></label><label>");send_html_text(request,BT(BT_WIFI_PASSWORD));
-        httpd_resp_sendstr_chunk(request,"<input type=password name=password maxlength=64 autocomplete=off></label><button>");send_html_text(request,BT(BT_CONNECT_CLAWPAL));
-        httpd_resp_sendstr_chunk(request,"</button></form><p>");send_html_text(request,BT(BT_SETTINGS_STAY));httpd_resp_sendstr_chunk(request,"</p>");
-    }
-    httpd_resp_sendstr_chunk(request,"</main></html>");return httpd_resp_send_chunk(request,NULL,0);
-}
-
-/* Setup is reachable only through the device's setup interface, even in APSTA. */
-static bool on_setup_interface(httpd_req_t *request)
-{
-    char host[40];
-    if (httpd_req_get_hdr_value_str(request, "Host", host, sizeof(host)) != ESP_OK ||
-        (strcmp(host, "192.168.4.1") != 0 && strcmp(host, "192.168.4.1:80") != 0)) return false;
-    struct sockaddr_in local;
-    socklen_t size = sizeof(local);
-    return provisioning && getsockname(httpd_req_to_sockfd(request), (struct sockaddr *)&local, &size) == 0 &&
-           local.sin_family == AF_INET && local.sin_addr.s_addr == inet_addr("192.168.4.1");
-}
-
-static esp_err_t setup_get(httpd_req_t *request)
-{
-    if (!on_setup_interface(request)) return httpd_resp_send_err(request, HTTPD_403_FORBIDDEN, BT(BT_SETUP_NETWORK_REQUIRED));
-    httpd_resp_set_type(request, "text/html; charset=utf-8");
-    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
-    return send_setup_page(request,false);
-}
-
-static int hex_digit(unsigned char value)
-{
-    if (value >= '0' && value <= '9') return value - '0';
-    if (value >= 'a' && value <= 'f') return value - 'a' + 10;
-    if (value >= 'A' && value <= 'F') return value - 'A' + 10;
-    return -1;
-}
-
-static bool decode_form_value(const char *source, size_t source_size, char *destination, size_t capacity)
-{
-    size_t output = 0;
-    for (size_t i = 0; i < source_size; ++i) {
-        unsigned char value = (unsigned char)source[i];
-        if (value == '+') value = ' ';
-        else if (value == '%') {
-            if (i + 2 >= source_size) return false;
-            int high = hex_digit((unsigned char)source[i + 1]);
-            int low = hex_digit((unsigned char)source[i + 2]);
-            if (high < 0 || low < 0) return false;
-            value = (unsigned char)(high * 16 + low);
-            i += 2;
-        }
-        if (value < 32 || value == 127 || output + 1 >= capacity) return false;
-        destination[output++] = (char)value;
-    }
-    destination[output] = '\0';
-    return true;
-}
-
-static bool form_field(const char *body, const char *key, char *out, size_t size)
-{
-    bool found = false;
-    size_t key_size = strlen(key);
-    const char *part = body;
-    while (*part) {
-        const char *end = strchr(part, '&');
-        if (!end) end = part + strlen(part);
-        const char *equals = memchr(part, '=', end - part);
-        if (equals && (size_t)(equals - part) == key_size && memcmp(part, key, key_size) == 0) {
-            if (found || !decode_form_value(equals + 1, end - equals - 1, out, size)) return false;
-            found = true;
-        }
-        part = *end ? end + 1 : end;
-    }
-    return found;
-}
-
-static esp_err_t setup_post(httpd_req_t *request)
-{
-    if (!on_setup_interface(request)) return httpd_resp_send_err(request, HTTPD_403_FORBIDDEN, BT(BT_SETUP_NETWORK_REQUIRED));
-    if (httpd_req_get_hdr_value_len(request, "Origin") > 0) {
-        char origin[48];
-        if (httpd_req_get_hdr_value_str(request, "Origin", origin, sizeof(origin)) != ESP_OK ||
-            (strcmp(origin, "http://192.168.4.1") != 0 && strcmp(origin, "http://192.168.4.1:80") != 0)) {
-            return httpd_resp_send_err(request, HTTPD_403_FORBIDDEN, BT(BT_USE_THIS_DEVICE_S_SETUP_PAGE));
-        }
-    }
-    if (request->content_len <= 0 || request->content_len > 1024) {
-        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, BT(BT_INVALID_FORM_SIZE));
-    }
-    char content_type[80];
-    if (httpd_req_get_hdr_value_str(request, "Content-Type", content_type, sizeof(content_type)) != ESP_OK ||
-        strncmp(content_type, "application/x-www-form-urlencoded", 33) != 0) {
-        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, BT(BT_USE_THE_SETUP_FORM));
-    }
-    char *body = calloc(1, request->content_len + 1);
-    if (!body) return ESP_ERR_NO_MEM;
-    int received = 0;
-    while (received < request->content_len) {
-        int bytes = httpd_req_recv(request, body + received, request->content_len - received);
-        if (bytes <= 0) {
-            free(body);
-            return ESP_FAIL;
-        }
-        received += bytes;
-    }
-    char ssid[33], password[65];
-    bool valid = form_field(body, "ssid", ssid, sizeof(ssid)) && ssid[0] &&
-                 form_field(body, "password", password, sizeof(password)) &&
-                 (strlen(password) == 0 || (strlen(password) >= 8 && strlen(password) <= 63) || is_hex_string(password, 64));
-    memset(body, 0, request->content_len);
-    free(body);
-    if (!valid) return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST,
-                                          BT(BT_USE_A_1_32_BYTE_NETWORK_NAME_AND_AN));
-    nvs_handle_t nvs;
-    esp_err_t result = nvs_open("buddy", NVS_READWRITE, &nvs);
-    if (result == ESP_OK) {
-        result = nvs_set_str(nvs, "ssid", ssid);
-        if (result == ESP_OK) result = nvs_set_str(nvs, "password", password);
-        if (result == ESP_OK) result = nvs_commit(nvs);
-        nvs_close(nvs);
-    }
-    memset(password, 0, sizeof(password));
-    if (result != ESP_OK) return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, BT(BT_COULD_NOT_SAVE_SETTINGS));
-    httpd_resp_set_type(request, "text/html; charset=utf-8");
-    send_setup_page(request,true);
-    xEventGroupSetBits(events, RESTART_BIT);
-    return ESP_OK;
-}
-
-static esp_err_t start_provisioning(void)
-{
-    if (provisioning) return ESP_OK;
-    wifi_config_t access_point = {0};
-    strlcpy((char *)access_point.ap.ssid, setup_ssid, sizeof(access_point.ap.ssid));
-    access_point.ap.ssid_len = strlen(setup_ssid);
-    strlcpy((char *)access_point.ap.password, setup_password, sizeof(access_point.ap.password));
-    access_point.ap.authmode = WIFI_AUTH_WPA2_PSK;
-    access_point.ap.max_connection = 2;
-    access_point.ap.channel = 1;
-    ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_APSTA), TAG, "Setup AP mode");
-    ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_AP, &access_point), TAG, "Setup AP config");
-    httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.server_port = 80;
-    config.ctrl_port = 32769;
-    config.stack_size = 6144;
-    config.max_open_sockets = 2;
-    config.lru_purge_enable = true;
-    ESP_RETURN_ON_ERROR(httpd_start(&setup_server, &config), TAG, "Setup server");
-    provisioning = true;
-    const httpd_uri_t get = {.uri = "/", .method = HTTP_GET, .handler = setup_get};
-    const httpd_uri_t post = {.uri = "/configure", .method = HTTP_POST, .handler = setup_post};
-    ESP_RETURN_ON_ERROR(httpd_register_uri_handler(setup_server, &get), TAG, "Setup page");
-    ESP_RETURN_ON_ERROR(httpd_register_uri_handler(setup_server, &post), TAG, "Setup form");
-    char detail[200];
-    snprintf(detail, sizeof(detail), BT(BT_JOIN_S_PASSWORD_S_OPEN_HTTP_192_168_4), setup_ssid, setup_password);
-    publish_state(BUDDY_PROVISIONING, detail);
-    ESP_LOGI(TAG, "Wi-Fi setup network enabled");
-    return ESP_OK;
-}
-
-#if !CLAWPAL_USB_LINK
-static void wifi_event(void *argument, esp_event_base_t base, int32_t id, void *data)
-{
-    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        if (station_ssid[0]) esp_wifi_connect();
-    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        xEventGroupClearBits(events, CONNECTED_BIT);
-    } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
-        const ip_event_got_ip_t *event = data;
-        xSemaphoreTake(state_lock, portMAX_DELAY);
-        snprintf(station_ip, sizeof(station_ip), IPSTR, IP2STR(&event->ip_info.ip));
-        xSemaphoreGive(state_lock);
-        xEventGroupSetBits(events, CONNECTED_BIT);
-    }
-}
-#endif
-
+/* Whether the PC is live: a WebSocket that has sent a report within PC_TIMEOUT_US. A silent one is
+ * closed, so the PC reconnects. */
 static void connection_task(void *argument)
 {
-    bool was_connected = false;
-    int64_t last_connect_attempt = esp_timer_get_time();
-    disconnected_since_us = last_connect_attempt;
-#if !CLAWPAL_USB_LINK
-    publish_state(BUDDY_WIFI_CONNECTING, BT(BT_CONNECTING_TO_WI_FI));
-#endif
+    bool started = false;
     while (true) {
-        EventBits_t bits = xEventGroupGetBits(events);
         int64_t now = esp_timer_get_time();
-        if (bits & RESTART_BIT) {
-            vTaskDelay(pdMS_TO_TICKS(1000));
-            esp_restart();
+        xSemaphoreTake(state_lock, portMAX_DELAY);
+        expire_music_command_locked(now);
+        bool online = has_report && companion_fd >= 0 && now - last_frame_us <= PC_TIMEOUT_US;
+        int stale_fd = (companion_fd >= 0 && now - last_frame_us > PC_TIMEOUT_US) ? companion_fd : -1;
+        if (stale_fd >= 0) {
+            companion_fd = -1;
+            has_report = false;
+            invalidate_companion_locked();
         }
-        bool connected = (bits & CONNECTED_BIT) != 0;
-        if (connected) {
-            if (provisioning) {
-                provisioning = false;
-                httpd_stop(setup_server);
-                setup_server = NULL;
-                esp_wifi_set_mode(WIFI_MODE_STA);
-            }
-            xSemaphoreTake(state_lock, portMAX_DELAY);
-            expire_music_command_locked(now);
-            bool online = has_report && companion_fd >= 0 && now - last_frame_us <= PC_TIMEOUT_US;
-            int stale_fd = (companion_fd >= 0 && now - last_frame_us > PC_TIMEOUT_US) ? companion_fd : -1;
-            if (stale_fd >= 0) {
-                companion_fd = -1;
-                has_report = false;
-                invalidate_companion_locked();
-            }
-            xSemaphoreGive(state_lock);
-            if (stale_fd >= 0) httpd_sess_trigger_close(monitor_server, stale_fd);
-            buddy_connection_state_t state = online ? BUDDY_PC_CONNECTED : BUDDY_PC_OFFLINE;
-            if (!was_connected || published_state != state) {
-                #if CLAWPAL_USB_LINK
-                publish_state(state, online ? BT(BT_LIVE_OVER_USB) : BT(BT_WAITING_FOR_YOUR_PC));
-#else
-                publish_state(state, online ? BT(BT_LIVE_OVER_WI_FI) : BT(BT_WAITING_FOR_YOUR_PC));
-#endif
-            }
-        } else {
-            if (was_connected) {
-                disconnected_since_us = now;
-                xSemaphoreTake(state_lock, portMAX_DELAY);
-                station_ip[0] = '\0';
-                int old_fd = companion_fd;
-                companion_fd = -1;
-                has_report = false;
-                invalidate_companion_locked();
-                xSemaphoreGive(state_lock);
-                if (old_fd >= 0) httpd_sess_trigger_close(monitor_server, old_fd);
-                publish_state(BUDDY_WIFI_CONNECTING, BT(BT_RECONNECTING_TO_WI_FI));
-            }
-            if (!provisioning && (!station_ssid[0] || now - disconnected_since_us >= SETUP_FALLBACK_US)) {
-                if (start_provisioning() != ESP_OK) {
-                    ESP_LOGW(TAG, "Wi-Fi setup could not start; will retry");
-                }
-            }
-            if (station_ssid[0] && now - last_connect_attempt >= 5LL * 1000 * 1000) {
-                esp_wifi_connect();
-                last_connect_attempt = now;
-            }
+        xSemaphoreGive(state_lock);
+        if (stale_fd >= 0) httpd_sess_trigger_close(monitor_server, stale_fd);
+        buddy_connection_state_t state = online ? BUDDY_PC_CONNECTED : BUDDY_PC_OFFLINE;
+        if (!started || published_state != state) {
+            publish_state(state, online ? BT(BT_LIVE_OVER_USB) : BT(BT_WAITING_FOR_YOUR_PC));
+            started = true;
         }
-        was_connected = connected;
         vTaskDelay(pdMS_TO_TICKS(500));
     }
 }
 
 esp_err_t buddy_network_start(const buddy_network_callbacks_t *requested_callbacks)
 {
-    if (events) return ESP_ERR_INVALID_STATE;
+    if (state_lock) return ESP_ERR_INVALID_STATE;
     if (requested_callbacks) callbacks = *requested_callbacks;
-    ESP_RETURN_ON_ERROR(load_settings(), TAG, "Load network settings");
     uint8_t mac[6];
     ESP_RETURN_ON_ERROR(esp_read_mac(mac, ESP_MAC_WIFI_STA), TAG, "Device identifier");
     snprintf(device_id, sizeof(device_id), "%02x%02x%02x%02x%02x%02x",
              mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    snprintf(setup_ssid, sizeof(setup_ssid), "ClawPal-%s", device_id + 6);
-    events = xEventGroupCreate();
     state_lock = xSemaphoreCreateMutex();
     music_command_queue = xQueueCreate(1, sizeof(uint32_t));
-    if (!events || !state_lock || !music_command_queue) return ESP_ERR_NO_MEM;
-#if !CLAWPAL_USB_LINK
-    auth_mutex = xSemaphoreCreateMutex();
-    if (!auth_mutex) return ESP_ERR_NO_MEM;
-    buddy_auth_init(shared_token, auth_lock, auth_unlock);
-#endif
+    if (!state_lock || !music_command_queue) return ESP_ERR_NO_MEM;
     ESP_RETURN_ON_ERROR(esp_netif_init(), TAG, "Network stack");
     esp_err_t result = esp_event_loop_create_default();
     if (result != ESP_OK && result != ESP_ERR_INVALID_STATE) return result;
-#if CLAWPAL_USB_LINK
-    /* The PC reaches this server through the USB port (buddy_usb_link.h), never over Wi-Fi, which
-     * stays off. The link counts as the connected network for everything that waits for one. */
+    /* The PC reaches this server only through the USB port (buddy_usb_link.h). */
     ESP_RETURN_ON_ERROR(start_monitor_server(), TAG, "Monitor service");
     ESP_RETURN_ON_ERROR(buddy_usb_link_start(MONITOR_PORT), TAG, "USB link");
-    xEventGroupSetBits(events, CONNECTED_BIT);
     /* Wi-Fi only for the display's own internet (weather, time); the Wi-Fi app sets it up. */
     esp_err_t wifi_result = buddy_wifi_start();
     if (wifi_result != ESP_OK) ESP_LOGW(TAG, "Wi-Fi unavailable: %s", esp_err_to_name(wifi_result));
-#else
-    station_interface = esp_netif_create_default_wifi_sta();
-    esp_netif_t *setup_interface = esp_netif_create_default_wifi_ap();
-    if (!station_interface || !setup_interface) return ESP_ERR_NO_MEM;
-    ESP_RETURN_ON_ERROR(esp_netif_set_hostname(station_interface, "buddyos"), TAG, "Hostname");
-    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_RETURN_ON_ERROR(esp_wifi_init(&init), TAG, "Wi-Fi driver");
-    ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event, NULL), TAG, "Wi-Fi events");
-    ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, wifi_event, NULL), TAG, "IP events");
-    ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM), TAG, "Wi-Fi runtime storage");
-    ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "Wi-Fi station mode");
-    wifi_config_t station = {0};
-    memcpy(station.sta.ssid, station_ssid, strlen(station_ssid));
-    memcpy(station.sta.password, station_password, strlen(station_password));
-    /* An explicit WPA2 threshold filters out the open networks that setup allows with a blank password. */
-    station.sta.threshold.authmode = station_password[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
-    station.sta.pmf_cfg.capable = true;
-    station.sta.pmf_cfg.required = false;
-    station.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
-    if (station_ssid[0]) {
-        ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &station), TAG, "Wi-Fi station config");
-    }
-    ESP_RETURN_ON_ERROR(start_monitor_server(), TAG, "Monitor service");
-    ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "Wi-Fi start");
-    ESP_RETURN_ON_ERROR(esp_wifi_set_ps(WIFI_PS_NONE), TAG, "Wi-Fi performance mode");
-#endif
-#if !CLAWPAL_USB_LINK
-    if (xTaskCreate(discovery_task, "buddy_discovery", 4096, NULL, 3, NULL) != pdPASS) return ESP_ERR_NO_MEM;
-#endif
     if (xTaskCreate(connection_task, "buddy_connection", 5120, NULL, 3, NULL) != pdPASS ||
         xTaskCreate(music_control_task, "buddy_music_tx", 3072, NULL, 3, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
-#if CLAWPAL_USB_LINK
     ESP_LOGI(TAG, "USB monitor ready");
-#else
-    ESP_LOGI(TAG, "LAN monitor and authenticated discovery ready");
-#endif
     return ESP_OK;
 }
-

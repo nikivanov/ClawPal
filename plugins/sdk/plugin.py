@@ -2,37 +2,30 @@
 
     python plugin.py new <id> [--name "My app"] [--dir <folder>]  a new plugin from template/
     python plugin.py build <plugin folder>                     -> <folder>/build/<id>.clawpal-plugin
-    python plugin.py run <plugin folder>                       build, install on the paired display, open it
-    python plugin.py install <package>
-    python plugin.py list
-    python plugin.py remove <id>
+    python plugin.py run | install | list | remove             not available in this fork yet (see below)
     python plugin.py sign <package> --key <pem>         add a catalog signature (tests and the catalog)
     python plugin.py sdk-config <firmware build dir>    refresh include/sdkconfig.h (ClawPal's own tree)
 
 This file works from ClawPal's source tree (plugins/sdk/, also reachable as scripts/plugin.py)
 and from the SDK zip (scripts/package-plugin-sdk.py), which carries LVGL's and cJSON's headers
 itself. Building needs the ESP-IDF 5.5.2 Xtensa compiler (xtensa-esp32s3-elf-gcc on PATH, in
-IDF_TOOLS_PATH or ~/.espressif, or set CLAWPAL_XTENSA_GCC). Installing reads the PC app's pairing
-from %USERPROFILE%/.clawpal/config.json (the token is decrypted with this Windows account's
-DPAPI key and never printed or stored).
+IDF_TOOLS_PATH or ~/.espressif, or set CLAWPAL_XTENSA_GCC).
+
+Installing, listing and removing reached the display through the Windows PC app's Wi-Fi pairing, which
+this Linux fork removed; doing it over the display's USB port is still to come (TODO.md). The display's
+plugin endpoints (docs/PROTOCOL.md#plugins) are unchanged.
 """
 import argparse
-import ctypes
 import glob
 import hashlib
-import hmac
 import json
 import os
 import pathlib
 import re
-import secrets
 import shutil
-import socket
 import struct
 import subprocess
 import sys
-import urllib.error
-import urllib.request
 
 SDK = pathlib.Path(__file__).resolve().parent
 # ClawPal's source tree, when this runs from plugins/sdk there; None in the SDK zip.
@@ -343,92 +336,9 @@ def sign(path, key_path):
     print(f"signed {path}")
 
 
-# ---- The paired display ----
-class DataBlob(ctypes.Structure):
-    _fields_ = [("cbData", ctypes.c_uint32), ("pbData", ctypes.POINTER(ctypes.c_char))]
-
-
-def unprotect(text):
-    import base64
-    raw = base64.b64decode(text)
-    buffer = ctypes.create_string_buffer(raw, len(raw))
-    blob_in, blob_out = DataBlob(len(raw), buffer), DataBlob()
-    if not ctypes.windll.crypt32.CryptUnprotectData(ctypes.byref(blob_in), None, None, None, None, 1, ctypes.byref(blob_out)):
-        sys.exit("the PC app's pairing could not be decrypted on this Windows account")
-    try:
-        return ctypes.string_at(blob_out.pbData, blob_out.cbData).decode("utf-8")
-    finally:
-        ctypes.windll.kernel32.LocalFree(blob_out.pbData)
-
-
-class Display:
-    def __init__(self, address=None):
-        config = json.loads((pathlib.Path.home() / ".clawpal" / "config.json").read_text(encoding="utf-8-sig"))
-        self.token = unprotect(config["ProtectedToken"]) if config.get("ProtectedToken") else ""
-        self.device = config.get("DeviceId", "")
-        self.address = address or config.get("LastAddress", "")
-        if len(self.token) != 64 or not self.address:
-            sys.exit("pair the display with the ClawPal PC app first")
-        self.challenge, self.counter = self.discover(), 0
-
-    def discover(self):
-        nonce = secrets.token_hex(16)
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
-            udp.settimeout(1.0)
-            for _ in range(5):
-                udp.sendto(f"BUDDYOS_DISCOVER_V1 {nonce}".encode(), (self.address, 42170))
-                try:
-                    data, sender = udp.recvfrom(1024)
-                except socket.timeout:
-                    continue
-                hello = json.loads(data)
-                if hello.get("nonce") != nonce or (self.device and hello.get("id") != self.device):
-                    continue
-                expected = hmac.new(self.token.encode(), f"{nonce}|{hello['id']}|42171|{hello.get('challenge', '')}".encode(), hashlib.sha256).hexdigest()
-                if not hmac.compare_digest(expected, hello.get("proof", "")):
-                    sys.exit("the display at that address did not prove it holds this pairing")
-                return hello["challenge"]
-        sys.exit(f"no ClawPal answered at {self.address}")
-
-    def request(self, method, path, body=b"", content_type="application/octet-stream"):
-        self.counter += 1
-        body_hash = hashlib.sha256(body).hexdigest()
-        message = f"clawpal-auth-v2\n{method}\n{path}\n{self.challenge}\n{self.counter}\n{body_hash}"
-        signature = hmac.new(self.token.encode(), message.encode(), hashlib.sha256).hexdigest()
-        headers = {"Authorization": f"ClawPal-HMAC c={self.challenge},n={self.counter},s={signature}"}
-        if body:
-            headers["X-ClawPal-Body-SHA256"] = body_hash
-            headers["Content-Type"] = content_type
-        request = urllib.request.Request(f"http://{self.address}:42171{path}", data=body if method == "POST" else None,
-                                         headers=headers, method=method)
-        try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                return response.status, json.loads(response.read() or b"{}")
-        except urllib.error.HTTPError as error:
-            text = error.read()
-            try:
-                return error.code, json.loads(text)
-            except ValueError:
-                return error.code, {"error": text.decode("utf-8", "replace")}
-
-    def install(self, data):
-        for offset in range(0, len(data), CHUNK):
-            status, answer = self.request("POST", f"/plugin?offset={offset}&total={len(data)}", data[offset:offset + CHUNK])
-            if status != 200:
-                sys.exit(f"the display refused the package: {answer.get('error', status)}")
-        return answer
-
-
-def install(path, address=None, open_after=False):
-    data = pathlib.Path(path).read_bytes()
-    manifest = json.loads(unpack(data)[0])
-    display = Display(address)
-    answer = display.install(data)
-    print(f"installed {manifest['id']} {manifest['version']} in slot {answer['slot']}: "
-          f"{'verified' if answer['verified'] else 'unverified'}, {'trusted' if answer['trusted'] else 'waiting for a Trust tap on the display'}")
-    if open_after:
-        status, _ = display.request("POST", "/plugin-open", json.dumps({"id": manifest["id"]}).encode(), "application/json")
-        print("opened on the display" if status == 200 else f"could not open it ({status})")
+# ---- The display ----
+UNAVAILABLE = ("installing, listing and removing plugins went through the Windows PC app's pairing, which this "
+               "fork removed; over USB it isn't done yet (TODO.md)")
 
 
 def main():
@@ -438,10 +348,9 @@ def main():
     for name in ("build", "run"):
         p = sub.add_parser(name)
         p.add_argument("directory")
-        p.add_argument("--address")
-    p = sub.add_parser("install"); p.add_argument("package"); p.add_argument("--address")
-    p = sub.add_parser("list"); p.add_argument("--address")
-    p = sub.add_parser("remove"); p.add_argument("id"); p.add_argument("--address")
+    p = sub.add_parser("install"); p.add_argument("package")
+    sub.add_parser("list")
+    p = sub.add_parser("remove"); p.add_argument("id")
     p = sub.add_parser("sign"); p.add_argument("package"); p.add_argument("--key", required=True)
     p = sub.add_parser("sdk-config"); p.add_argument("build_dir")
     args = parser.parse_args()
@@ -449,22 +358,8 @@ def main():
         new(args.id, args.name, args.dir)
     elif args.command == "build":
         build(args.directory)
-    elif args.command == "run":
-        install(build(args.directory), args.address, open_after=True)
-    elif args.command == "install":
-        install(args.package, args.address)
-    elif args.command == "list":
-        status, answer = Display(args.address).request("GET", "/plugins")
-        if status != 200:
-            sys.exit(f"this display has no plugins endpoint ({status})")
-        storage = f", {answer['used']} of {answer['slots']} slots used, {answer['bytes'] // 1024} KB" if "used" in answer else ""
-        print(f"API {answer['api']}, {answer['slots']} slots{storage}, developer mode {'on' if answer['developer'] else 'off'}")
-        for p in answer["plugins"]:
-            print(f"  {p['id']} {p['version']} ({p['state']}, {'verified' if p['verified'] else 'unverified'}) {p['sha256'][:16]}"
-                  + (f" error {p['error']}" if p["error"] != "ok" else "") + (f" needs {p['missing']}" if p["missing"] else ""))
-    elif args.command == "remove":
-        status, _ = Display(args.address).request("POST", "/plugin-remove", json.dumps({"id": args.id}).encode(), "application/json")
-        print("removed" if status == 200 else f"not removed ({status})")
+    elif args.command in ("run", "install", "list", "remove"):
+        sys.exit(UNAVAILABLE)
     elif args.command == "sign":
         sign(args.package, args.key)
     elif args.command == "sdk-config":

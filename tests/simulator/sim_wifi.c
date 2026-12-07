@@ -33,7 +33,6 @@ static void advance(void)
     }
 }
 
-bool buddy_wifi_supported(void) { return true; }
 int buddy_wifi_start(void) { return 0; }
 void buddy_wifi_status(buddy_wifi_status_t *out) { advance(); *out = st; }
 bool buddy_wifi_connected(void) { advance(); return st.link == BUDDY_WIFI_LINK_UP; }

@@ -1,4 +1,4 @@
-"""PC Monitor readings on Linux: the counterpart of companion/Metrics.cs.
+"""PC Monitor readings on Linux, ported from the Windows companion's Metrics.cs (since removed).
 
 CPU, memory and network come from psutil (/proc), temperatures from hwmon, the GPU from NVIDIA's
 NVML or AMD's sysfs files. A reading that isn't available is None, which the display shows as such.
@@ -48,7 +48,7 @@ def cpu_model(cpuinfo: str) -> str:
 
 
 class _Nvml:
-    """The first NVIDIA GPU through NVML (nvidia-ml-py), as Metrics.cs's Nvml class does on Windows."""
+    """The first NVIDIA GPU through NVML (nvidia-ml-py), as the Windows companion did."""
 
     def __init__(self) -> None:
         import pynvml

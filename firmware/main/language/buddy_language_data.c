@@ -33,9 +33,6 @@ static const char text_0_apps[] = "Apps";
 static const char text_0_asked_label[] = "Asked";
 static const char text_0_audio[] = "Audio";
 static const char text_0_authenticated_websocket_upgrade_required[] = "Authenticated WebSocket upgrade required";
-static const char text_0_authentication_required[] = "Authentication required";
-static const char text_0_automatic_reconnect[] = "Automatic reconnect";
-static const char text_0_buddy_is_reconnecting_to_your_saved_network_your_pc[] = "Buddy is reconnecting to your saved network.\nYour PC readings will appear automatically.";
 static const char text_0_buddy_s_address[] = "Buddy's address";
 static const char text_0_buddy_will_show_recent_local_task_records_when_they[] = "Buddy will show recent local task records when they are available.";
 static const char text_0_busy_making_something_happen[] = "busy making something happen";
@@ -46,7 +43,6 @@ static const char text_0_cached_lu_recorded_tasks[] = "Cached / %lu recorded tas
 static const char text_0_cached_snapshot[] = "Cached snapshot /";
 static const char text_0_cached_updated[] = "Cached / Updated";
 static const char text_0_carrying_your_very_important_stuff[] = "carrying your very important stuff";
-static const char text_0_checking_the_signature[] = "Checking the signature";
 static const char text_0_claude[] = "Claude Code";
 static const char text_0_claude_code_needs_you[] = "Claude Code needs you";
 static const char text_0_claude_no_limits[] = "Enable Live Claude limits in ClawPal settings for account usage. Claude must be signed in to a supported subscription.";
@@ -66,41 +62,24 @@ static const char text_0_codex[] = "Codex";
 static const char text_0_codex_needs_you[] = "Codex needs you";
 static const char text_0_codex_update_needed[] = "Codex update needed";
 static const char text_0_completed[] = "Completed";
-static const char text_0_conditions[] = "Conditions";
-static const char text_0_confirm_allow[] = "Allow";
-static const char text_0_confirm_deny[] = "Deny";
-static const char text_0_confirm_firmware_body[] = "Only allow this if you started the update on your PC.";
-static const char text_0_confirm_firmware_title[] = "Install a firmware update?";
-static const char text_0_confirm_on_display_first[] = "Confirm this change on the display first";
-static const char text_0_confirm_wifi_body[] = "Only allow this if you asked your PC to switch networks.";
-static const char text_0_confirm_wifi_title[] = "Change the Wi-Fi network?";
-static const char text_0_connect_clawpal[] = "Connect ClawPal";
 static const char text_0_connected[] = "Connected";
 static const char text_0_connected_to_your_pc[] = "Connected to your PC";
 static const char text_0_connecting[] = "Connecting";
-static const char text_0_connecting_5f04ae[] = "Connecting...";
 static const char text_0_connecting_a_few_tiny_dots[] = "connecting a few tiny dots";
-static const char text_0_connecting_description[] = "ClawPal is joining your Wi-Fi. You can return to your usual network. If it cannot connect, the setup network will return after a minute.";
-static const char text_0_connecting_heading[] = "Connecting.";
-static const char text_0_connecting_to_wi_fi[] = "Connecting to Wi-Fi";
 static const char text_0_connection[] = "Connection";
 static const char text_0_consulting_the_crab_brain[] = "consulting the crab brain…";
 static const char text_0_could_not_save_settings[] = "Could not save settings";
-static const char text_0_could_not_save_wi_fi[] = "Could not save Wi-Fi";
 static const char text_0_couldn_t_control_spotify_try_again[] = "Couldn't control the player. Try again.";
 static const char text_0_couldn_t_run_that_shortcut[] = "Couldn't run that shortcut";
 static const char text_0_couldn_t_send_try_again[] = "Couldn't send. Try again.";
 static const char text_0_cpu[] = "CPU";
-static const char text_0_cpu_0f_gpu_0f[] = "CPU %.0f%% / GPU %.0f%%";
 static const char text_0_cpu_0f_gpu_0f_lines[] = "CPU %.0f%%\nGPU %.0f%%";
 static const char text_0_cpu_load_60_seconds[] = "CPU load  /  60 seconds";
 static const char text_0_crabby_business[] = "Crabby business";
 static const char text_0_created_by_minimalpulse[] = "Created by MinimalPulse";
-static const char text_0_current[] = "Current";
 static const char text_0_currently_unavailable_vibing[] = "currently unavailable: vibing";
 static const char text_0_daily_limit[] = "Daily limit";
 static const char text_0_date_format[] = "%s, %02d %s";
-static const char text_0_day[] = "Day";
 static const char text_0_day_month[] = "%d %s";
 static const char text_0_details[] = "Details";
 static const char text_0_display_busy[] = "Display busy";
@@ -113,11 +92,8 @@ static const char text_0_drizzle[] = "Drizzle";
 static const char text_0_ends_at_s[] = "Ends at %s";
 static const char text_0_enjoying_a_brief_moment_of_nothing[] = "enjoying a brief moment of nothing";
 static const char text_0_every_app_s_volume[] = "Every app's volume";
-static const char text_0_experimental_hardware[] = "Experimental hardware - not tested on this board";
 static const char text_0_feels_like[] = "Feels like";
 static const char text_0_finding_your_forecast[] = "Finding your forecast";
-static const char text_0_finish_wi_fi_setup_using_clawpal_on_your_pc[] = "Finish Wi-Fi setup using ClawPal on your PC.\nAfter setup, Buddy reconnects automatically.";
-static const char text_0_firmware_update[] = "Firmware update";
 static const char text_0_fog[] = "Fog";
 static const char text_0_forecast_date_format[] = "%s %02d";
 static const char text_0_forecast_is_loading[] = "Forecast is loading";
@@ -125,7 +101,6 @@ static const char text_0_forecast_unavailable_retrying_soon[] = "Forecast unavai
 static const char text_0_fps[] = "FPS";
 static const char text_0_freezing_drizzle[] = "Freezing drizzle";
 static const char text_0_freezing_rain[] = "Freezing rain";
-static const char text_0_from_label[] = "From";
 static const char text_0_game_activity_fps_unavailable[] = "Game activity / FPS unavailable";
 static const char text_0_game_activity_live_frame_rate[] = "Game activity / live frame rate";
 static const char text_0_game_activity_measuring_fps[] = "Game activity / measuring FPS...";
@@ -136,44 +111,31 @@ static const char text_0_gpu_load_60_seconds[] = "GPU load  /  60 seconds";
 static const char text_0_gpu_memory[] = "GPU memory";
 static const char text_0_heavy_lifting_in_progress[] = "heavy lifting in progress";
 static const char text_0_hey_that_s_me[] = "Hey, that's me!";
-static const char text_0_high_low[] = "High / low";
 static const char text_0_high_low_units_precipitation_chance[] = "High / low in %s / precipitation chance";
 static const char text_0_high_s_low_s[] = "High %s  ·  Low %s";
 static const char text_0_hmm_clawsome_question[] = "hmm. clawsome question.";
 static const char text_0_home[] = "Home";
 static const char text_0_hours[] = "Hours";
 static const char text_0_humidity[] = "Humidity";
-static const char text_0_installed_label[] = "Installed";
-static const char text_0_installing_update[] = "Installing update";
 static const char text_0_interrupted[] = "Interrupted";
 static const char text_0_invalid_display_settings[] = "Invalid display settings";
-static const char text_0_invalid_form_size[] = "Invalid form size";
-static const char text_0_invalid_wi_fi_details[] = "Invalid Wi-Fi details";
 static const char text_0_it_is_waiting_for_your_permission_or_answer[] = "It's waiting for your permission or an answer.";
-static const char text_0_join_s_password_s_open_http_192_168_4[] = "Join %s\nPassword: %s\nOpen http://192.168.4.1";
 static const char text_0_joining_wi_fi[] = "Joining Wi-Fi";
 static const char text_0_joining_your_wi_fi[] = "Joining your Wi-Fi";
 static const char text_0_just_crabbin_around[] = "just crabbin’ around";
 static const char text_0_just_five_more_minutes[] = "just five more minutes…";
-static const char text_0_keep_clawpal_powered[] = "Keep ClawPal powered. Settings and pairing stay.";
 static const char text_0_keep_clawpal_running_in_your_pc_s_tray_both[] = "Keep ClawPal running in your PC's tray.\nBoth devices need to be on the same local network.";
 static const char text_0_keep_clawpal_running_in_your_pc_s_tray_limits[] = "Keep ClawPal running in your PC's tray.\nLimits will appear when your PC reconnects.";
 static const char text_0_keep_clawpal_running_in_your_pc_s_tray_recorded[] = "Keep ClawPal running in your PC's tray.\nRecorded activity returns when it reconnects.";
-static const char text_0_last_activity_s[] = "Last activity %s";
 static const char text_0_last_reading_u_min_ago_reconnecting[] = "Last reading %u min ago. Reconnecting...";
 static const char text_0_last_reading_u_s_ago_reconnecting[] = "Last reading %u s ago. Reconnecting...";
 static const char text_0_lasts_until_reset[] = "Lasts until reset";
-static const char text_0_let_s_connect_your_buddy[] = "Let's connect your Buddy.";
 static const char text_0_limit_reached[] = "Limit reached";
-static const char text_0_limits_from_your_pc[] = "Limits from your PC";
 static const char text_0_limits_unavailable[] = "Limits unavailable";
 static const char text_0_live_over_usb[] = "Live over USB";
-static const char text_0_live_over_wi_fi[] = "Live over Wi-Fi";
-static const char text_0_live_pc_readings[] = "Live PC readings";
 static const char text_0_load[] = "% load";
 static const char text_0_loading_weather[] = "Loading weather";
 static const char text_0_local_snapshot[] = "Local snapshot";
-static const char text_0_local_time[] = "Local time";
 static const char text_0_lock_pc[] = "Lock PC";
 static const char text_0_looking_for_lyrics[] = "Looking for lyrics...";
 static const char text_0_lu_d_ago[] = "%lu d ago";
@@ -232,10 +194,7 @@ static const char text_0_mute_mic[] = "Mute mic";
 static const char text_0_mute_sound[] = "Mute sound";
 static const char text_0_muted[] = "Muted";
 static const char text_0_network[] = "Network";
-static const char text_0_network_label[] = "Network";
-static const char text_0_network_name[] = "Network name";
 static const char text_0_network_startup_failed_restart_buddy[] = "Network startup failed. Restart Buddy.";
-static const char text_0_new_label[] = "New";
 static const char text_0_next[] = "Next";
 static const char text_0_no_account_limits_available[] = "No account limits available";
 static const char text_0_no_limits_reported[] = "No limits reported";
@@ -258,12 +217,10 @@ static const char text_0_now_playing[] = "Now playing";
 static const char text_0_on_it[] = "on it!";
 static const char text_0_one_file_at_a_time[] = "one file at a time…";
 static const char text_0_online[] = "Online";
-static const char text_0_open[] = "Open";
 static const char text_0_open_claude_on_your_pc[] = "Open Claude Code on your PC";
 static const char text_0_open_claude_or_chatgpt_on_your_pc_your_available[] = "Open Claude Code on your PC. Connect it in ClawPal’s Companion settings if no data appears.";
 static const char text_0_open_codex_on_your_pc[] = "Open Codex on your PC";
 static const char text_0_open_codex_or_chatgpt_on_your_pc_your_available[] = "Open Codex or ChatGPT on your PC.\nYour available account limits will appear here.";
-static const char text_0_open_settings[] = "Open settings";
 static const char text_0_open_spotify_on_your_pc[] = "Play something on your PC";
 static const char text_0_outside_at_a_glance[] = "Outside, at a glance";
 static const char text_0_overview[] = "Overview";
@@ -272,7 +229,6 @@ static const char text_0_partial_snapshot[] = "Partial snapshot";
 static const char text_0_partly_cloudy[] = "Partly cloudy";
 static const char text_0_pause[] = "Pause";
 static const char text_0_paused[] = "Paused";
-static const char text_0_paused_on_your_pc[] = "Paused on your PC";
 static const char text_0_pc_away[] = "PC away";
 static const char text_0_pc_disconnected_reconnect_to_control_spotify[] = "PC disconnected. Reconnect to control playback.";
 static const char text_0_pc_is_locked[] = "PC is locked";
@@ -296,11 +252,9 @@ static const char text_0_pins_offline_title[] = "Your PC is offline";
 static const char text_0_pins_remove_all[] = "Remove all";
 static const char text_0_pins_remove_all_body_u[] = "All %u pins leave the display and your PC.";
 static const char text_0_pins_remove_all_title[] = "Remove all pins?";
-static const char text_0_play[] = "Play";
 static const char text_0_play_pause[] = "Play/pause";
 static const char text_0_playback_returns_when_your_pc_reconnects[] = "Playback returns when your PC reconnects.";
 static const char text_0_playing[] = "Playing";
-static const char text_0_playing_on_your_pc[] = "Playing on your PC";
 static const char text_0_plugin_author_label[] = "Author";
 static const char text_0_plugin_cancel[] = "Cancel";
 static const char text_0_plugin_crashed_body[] = "ClawPal restarted while this app was running. Turn it back on only if you trust it.";
@@ -330,10 +284,8 @@ static const char text_0_plugin_unverified[] = "Unverified";
 static const char text_0_plugin_verified[] = "Verified";
 static const char text_0_plugin_version_label[] = "Version";
 static const char text_0_pm[] = "PM";
-static const char text_0_precip[] = "Precip. %";
 static const char text_0_precipitation[] = "Precipitation";
 static const char text_0_pretending_this_is_a_music_video[] = "pretending this is a music video";
-static const char text_0_previous[] = "Previous";
 static const char text_0_print_bed[] = "Bed";
 static const char text_0_print_code_label[] = "Code";
 static const char text_0_print_done_at_s[] = "Done at %s";
@@ -341,7 +293,6 @@ static const char text_0_print_error_body[] = "The printer reported a problem an
 static const char text_0_print_failed_body[] = "The printer stopped before the end. Check it before the next print.";
 static const char text_0_print_failed_title[] = "Print stopped";
 static const char text_0_print_filament_body[] = "It is waiting for filament. Load more at the printer to carry on.";
-static const char text_0_print_file_label[] = "File";
 static const char text_0_print_finished[] = "Finished";
 static const char text_0_print_finished_body[] = "It is ready to come off the plate.";
 static const char text_0_print_finished_title[] = "Print finished";
@@ -366,7 +317,6 @@ static const char text_0_print_progress_label[] = "Progress";
 static const char text_0_print_ready[] = "Ready";
 static const char text_0_print_show_printer[] = "Show printer";
 static const char text_0_print_stopped[] = "Stopped";
-static const char text_0_print_time_left[] = "Time left";
 static const char text_0_printer[] = "Printer";
 static const char text_0_project_label[] = "Project";
 static const char text_0_rain[] = "Rain";
@@ -374,26 +324,19 @@ static const char text_0_reading_your_claude_account_on_the_pc_your_limits[] = "
 static const char text_0_reading_your_codex_account_on_the_pc_your_limits[] = "Reading your Codex account on the PC.\nYour limits will appear when the response arrives.";
 static const char text_0_ready[] = "Ready";
 static const char text_0_ready_5ba178[] = " / ready";
-static const char text_0_ready_to_start[] = "Ready to start";
 static const char text_0_ready_when_your_pc_is[] = "Ready when your PC is.";
-static const char text_0_receiving_the_update[] = "Receiving the update over Wi-Fi";
 static const char text_0_recent[] = "Recent";
 static const char text_0_recent_task_records_will_appear_when_the_pc_can[] = "Recent task records will appear when the PC can read them.";
 static const char text_0_recently_working[] = "Recently working";
 static const char text_0_recharging_the_claws[] = "recharging the claws";
-static const char text_0_reconnecting_to_wi_fi[] = "Reconnecting to Wi-Fi";
 static const char text_0_recorded_activity[] = "Recorded activity";
-static const char text_0_recorded_locally[] = "Recorded locally";
-static const char text_0_remaining[] = "remaining";
 static const char text_0_reset[] = "Reset";
 static const char text_0_reset_time_unavailable[] = "Reset time unavailable";
 static const char text_0_resets_in_s[] = "Resets in %s";
 static const char text_0_resets_value[] = "Resets %s";
-static const char text_0_restarting_into_the_new_version[] = "Restarting into the new version";
 static const char text_0_resume[] = "Resume";
 static const char text_0_running[] = "Running";
 static const char text_0_running_12d2cf[] = " / running";
-static const char text_0_running_in_background[] = "Running in background";
 static const char text_0_runs_out_around_s[] = "Runs out around %s";
 static const char text_0_s_lu_d_ago[] = "%s %lu d ago";
 static const char text_0_s_lu_h_ago[] = "%s %lu h ago";
@@ -404,23 +347,14 @@ static const char text_0_s_s_recent_local_records_only[] = "%s %s / Recent local
 static const char text_0_s_updated_u_min_ago[] = "%s  /  Updated %u min ago";
 static const char text_0_saved_limits_waiting_for_an_update[] = "Saved limits / Waiting for an update";
 static const char text_0_saved_lu_min_ago[] = "Saved / %lu min ago";
-static const char text_0_screens_off[] = "Screens off";
 static const char text_0_screenshot[] = "Screenshot";
 static const char text_0_seconds[] = "Seconds";
-static const char text_0_sending[] = "Sending...";
 static const char text_0_sending_to_spotify[] = "Sending to the player...";
 static const char text_0_sensor_unavailable[] = "Sensor unavailable";
 static const char text_0_set_a_duration[] = "Set a duration";
-static const char text_0_settings_stay[] = "Your settings stay on this device.";
-static const char text_0_setup_heading[] = "A little connection.";
-static const char text_0_setup_intro[] = "Connect ClawPal to your 2.4 GHz Wi-Fi network. Your PC can use Ethernet or Wi-Fi on the same network.";
-static const char text_0_setup_needed[] = "Setup needed";
-static const char text_0_setup_network_required[] = "Setup network required";
-static const char text_0_setup_title[] = "ClawPal Wi-Fi";
 static const char text_0_shhh_crab_is_eeping[] = "shhh… crab is eeping";
 static const char text_0_shortcuts[] = "Shortcuts";
 static const char text_0_shortcuts_changed_try_again[] = "Shortcuts changed. Try again.";
-static const char text_0_show_desktop[] = "Show desktop";
 static const char text_0_show_on_pc[] = "Show on PC";
 static const char text_0_showers[] = "Showers";
 static const char text_0_sign_in_on_your_pc[] = "Sign in on your PC";
@@ -431,22 +365,17 @@ static const char text_0_snapshot_unavailable[] = "Snapshot unavailable";
 static const char text_0_snow[] = "Snow";
 static const char text_0_snow_showers[] = "Snow showers";
 static const char text_0_sound_muted[] = "Sound muted";
-static const char text_0_spotify[] = "Spotify";
 static const char text_0_spotify_isn_t_ready_start_playback_on_your_pc[] = "The player isn't ready. Start playback on your PC.";
 static const char text_0_spotify_playback[] = "Media playback";
 static const char text_0_standing_by_professionally[] = "standing by, professionally";
 static const char text_0_start[] = "Start";
-static const char text_0_start_a_song_on_your_pc[] = "Start a song on your PC";
 static const char text_0_start_a_track_in_spotify[] = "Start playback on your PC.";
 static const char text_0_start_again[] = "Start again";
-static const char text_0_starting_wi_fi[] = "Starting Wi-Fi";
 static const char text_0_sunny[] = "Sunny";
 static const char text_0_system_sounds[] = "System sounds";
 static const char text_0_taking_this_somewhere_safe[] = "taking this somewhere safe";
 static const char text_0_task_activity_unavailable[] = "Task activity unavailable";
-static const char text_0_task_manager[] = "Task Manager";
 static const char text_0_tasks[] = "Tasks";
-static const char text_0_temp[] = "Temp.";
 static const char text_0_temperature[] = "temperature";
 static const char text_0_the_pc_could_not_read_local_task_records_buddy[] = "The PC could not read local task records.\nBuddy will try again automatically.";
 static const char text_0_the_pc_could_not_refresh_your_account_limits_buddy[] = "The PC could not refresh your account limits.\nBuddy will try again automatically.";
@@ -473,17 +402,12 @@ static const char text_0_untitled_task[] = "Untitled task";
 static const char text_0_untitled_track[] = "Untitled";
 static const char text_0_up[] = "Up";
 static const char text_0_update_clawpal_on_your_pc[] = "Update ClawPal on your PC";
-static const char text_0_update_failed_current_kept[] = "The update didn't finish. The current version is still installed.";
 static const char text_0_update_or_install_claude_on_your_pc_buddy_needs[] = "Update or install Claude Code on your PC.\nBuddy needs its local account connection.";
 static const char text_0_update_or_install_codex_on_your_pc_buddy_needs[] = "Update or install Codex on your PC.\nBuddy needs its local account connection.";
-static const char text_0_update_stopped[] = "Update stopped";
 static const char text_0_updated[] = "Updated";
 static const char text_0_updated_lu_min_ago[] = "Updated %lu min ago";
 static const char text_0_usage[] = "Usage";
 static const char text_0_usage_limit[] = "Usage limit";
-static const char text_0_use_a_1_32_byte_network_name_and_an[] = "Use a 1-32 byte network name and an 8-63 character password.";
-static const char text_0_use_the_setup_form[] = "Use the setup form";
-static const char text_0_use_this_device_s_setup_page[] = "Use this device's setup page";
 static const char text_0_volume_down[] = "Volume down";
 static const char text_0_volume_u[] = "Volume %u%%";
 static const char text_0_volume_up[] = "Volume up";
@@ -513,8 +437,6 @@ static const char text_0_weekday_4[] = "Thu";
 static const char text_0_weekday_5[] = "Fri";
 static const char text_0_weekday_6[] = "Sat";
 static const char text_0_weekly_limit[] = "Weekly limit";
-static const char text_0_welcome_home[] = "Welcome home";
-static const char text_0_wi_fi_change[] = "Wi-Fi change";
 static const char text_0_wi_fi_network[] = "Wi-Fi network";
 static const char text_0_wi_fi_not_configured[] = "Wi-Fi not configured";
 static const char text_0_wifi_address_signal[] = "%s  ·  %s signal";
@@ -558,7 +480,6 @@ static const char text_0_your_account_did_not_report_a_usage_window_buddy[] = "Y
 static const char text_0_your_account_limits[] = "Your account limits";
 static const char text_0_your_account_limits_are_not_available_yet_buddy_will[] = "Your account limits are not available yet.\nBuddy will try again automatically.";
 static const char text_0_your_apps_and_your_crab[] = "Your apps and your crab";
-static const char text_0_your_apps_together_tap_one_to_open[] = "Your apps, together. Tap one to open.";
 static const char text_0_your_buddy_at_a_glance[] = "Your Buddy, at a glance";
 static const char text_0_your_little_desk_companion[] = "Your little desk companion";
 static const char text_0_your_music_will_appear_here_automatically[] = "What's playing will appear here automatically.";
@@ -598,9 +519,6 @@ static const char text_1_apps[] = "Apki";
 static const char text_1_asked_label[] = "Zapytano";
 static const char text_1_audio[] = "Dźwięk";
 static const char text_1_authenticated_websocket_upgrade_required[] = "Wymagane uwierzytelnione połączenie WebSocket";
-static const char text_1_authentication_required[] = "Wymagane uwierzytelnienie";
-static const char text_1_automatic_reconnect[] = "Automatyczne łączenie";
-static const char text_1_buddy_is_reconnecting_to_your_saved_network_your_pc[] = "Buddy łączy się z zapisaną siecią.\nOdczyty PC pojawią się automatycznie.";
 static const char text_1_buddy_s_address[] = "Adres Buddy";
 static const char text_1_buddy_will_show_recent_local_task_records_when_they[] = "Buddy pokaże dostępne lokalne zapisy zadań.";
 static const char text_1_busy_making_something_happen[] = "coś się tutaj tworzy";
@@ -611,7 +529,6 @@ static const char text_1_cached_lu_recorded_tasks[] = "Zapis / Zadań: %lu";
 static const char text_1_cached_snapshot[] = "Zapis z pamięci /";
 static const char text_1_cached_updated[] = "Zapis / Odświeżono";
 static const char text_1_carrying_your_very_important_stuff[] = "niosę Twoje ważne sprawy";
-static const char text_1_checking_the_signature[] = "Sprawdzanie podpisu";
 static const char text_1_claude[] = "Claude Code";
 static const char text_1_claude_code_needs_you[] = "Claude Code czeka na Ciebie";
 static const char text_1_claude_no_limits[] = "Włącz Aktualne limity Claude w ustawieniach ClawPal. Claude musi być zalogowany na koncie z obsługiwaną subskrypcją.";
@@ -631,41 +548,24 @@ static const char text_1_codex[] = "Codex";
 static const char text_1_codex_needs_you[] = "Codex czeka na Ciebie";
 static const char text_1_codex_update_needed[] = "Zaktualizuj Codex";
 static const char text_1_completed[] = "Ukończono";
-static const char text_1_conditions[] = "Warunki";
-static const char text_1_confirm_allow[] = "Zezwól";
-static const char text_1_confirm_deny[] = "Odmów";
-static const char text_1_confirm_firmware_body[] = "Zezwól tylko wtedy, gdy aktualizację uruchomiono na Twoim PC.";
-static const char text_1_confirm_firmware_title[] = "Zainstalować aktualizację?";
-static const char text_1_confirm_on_display_first[] = "Najpierw potwierdź tę zmianę na wyświetlaczu";
-static const char text_1_confirm_wifi_body[] = "Zezwól tylko wtedy, gdy zmianę sieci zlecono z Twojego PC.";
-static const char text_1_confirm_wifi_title[] = "Zmienić sieć Wi-Fi?";
-static const char text_1_connect_clawpal[] = "Połącz ClawPal";
 static const char text_1_connected[] = "Połączono";
 static const char text_1_connected_to_your_pc[] = "Połączono z Twoim PC";
 static const char text_1_connecting[] = "Łączę";
-static const char text_1_connecting_5f04ae[] = "Łączę...";
 static const char text_1_connecting_a_few_tiny_dots[] = "łączę małe kropeczki";
-static const char text_1_connecting_description[] = "ClawPal łączy się z Wi-Fi. Możesz wrócić do swojej sieci. Jeśli połączenie się nie uda, sieć konfiguracji wróci po minucie.";
-static const char text_1_connecting_heading[] = "Łączę.";
-static const char text_1_connecting_to_wi_fi[] = "Łączę z Wi-Fi";
 static const char text_1_connection[] = "Połączenie";
 static const char text_1_consulting_the_crab_brain[] = "pytam krabiego mózgu…";
 static const char text_1_could_not_save_settings[] = "Nie zapisano ustawień";
-static const char text_1_could_not_save_wi_fi[] = "Nie zapisano Wi-Fi";
 static const char text_1_couldn_t_control_spotify_try_again[] = "Nie udało się sterować odtwarzaczem. Spróbuj ponownie.";
 static const char text_1_couldn_t_run_that_shortcut[] = "Nie udało się uruchomić skrótu";
 static const char text_1_couldn_t_send_try_again[] = "Nie wysłano. Spróbuj ponownie.";
 static const char text_1_cpu[] = "CPU";
-static const char text_1_cpu_0f_gpu_0f[] = "CPU %.0f%% / GPU %.0f%%";
 static const char text_1_cpu_0f_gpu_0f_lines[] = "CPU %.0f%%\nGPU %.0f%%";
 static const char text_1_cpu_load_60_seconds[] = "Obciążenie CPU  /  60 sekund";
 static const char text_1_crabby_business[] = "krabie interesy";
 static const char text_1_created_by_minimalpulse[] = "Stworzone przez MinimalPulse";
-static const char text_1_current[] = "Teraz";
 static const char text_1_currently_unavailable_vibing[] = "chwilowo zajęty bujaniem";
 static const char text_1_daily_limit[] = "Limit dzienny";
 static const char text_1_date_format[] = "%s, %02d %s";
-static const char text_1_day[] = "Dzień";
 static const char text_1_day_month[] = "%d %s";
 static const char text_1_details[] = "Szczegóły";
 static const char text_1_display_busy[] = "Ekran zajęty";
@@ -678,11 +578,8 @@ static const char text_1_drizzle[] = "Mżawka";
 static const char text_1_ends_at_s[] = "Koniec o %s";
 static const char text_1_enjoying_a_brief_moment_of_nothing[] = "chwila słodkiego nic";
 static const char text_1_every_app_s_volume[] = "Głośność każdej aplikacji";
-static const char text_1_experimental_hardware[] = "Sprzęt eksperymentalny - bez testów na tej płytce";
 static const char text_1_feels_like[] = "Odczuwalna";
 static const char text_1_finding_your_forecast[] = "Szukam Twojej prognozy";
-static const char text_1_finish_wi_fi_setup_using_clawpal_on_your_pc[] = "Skonfiguruj Wi-Fi w ClawPal na PC.\nBuddy będzie łączyć się automatycznie.";
-static const char text_1_firmware_update[] = "Aktualizacja oprogramowania";
 static const char text_1_fog[] = "Mgła";
 static const char text_1_forecast_date_format[] = "%s %02d";
 static const char text_1_forecast_is_loading[] = "Wczytuję prognozę";
@@ -690,7 +587,6 @@ static const char text_1_forecast_unavailable_retrying_soon[] = "Prognoza niedos
 static const char text_1_fps[] = "FPS";
 static const char text_1_freezing_drizzle[] = "Marznąca mżawka";
 static const char text_1_freezing_rain[] = "Marznący deszcz";
-static const char text_1_from_label[] = "Od";
 static const char text_1_game_activity_fps_unavailable[] = "Gra / FPS niedostępne";
 static const char text_1_game_activity_live_frame_rate[] = "Gra / klatki na sekundę";
 static const char text_1_game_activity_measuring_fps[] = "Gra / mierzę FPS...";
@@ -701,44 +597,31 @@ static const char text_1_gpu_load_60_seconds[] = "Obciążenie GPU  /  60 sekund
 static const char text_1_gpu_memory[] = "Pamięć GPU";
 static const char text_1_heavy_lifting_in_progress[] = "ciężka praca w toku";
 static const char text_1_hey_that_s_me[] = "Hej, to ja!";
-static const char text_1_high_low[] = "Maks. / min.";
 static const char text_1_high_low_units_precipitation_chance[] = "Maks. / min. w %s / szansa opadów";
 static const char text_1_high_s_low_s[] = "Maks. %s  ·  Min. %s";
 static const char text_1_hmm_clawsome_question[] = "hmm, szczypiące pytanie";
 static const char text_1_home[] = "Dom";
 static const char text_1_hours[] = "Godziny";
 static const char text_1_humidity[] = "Wilgotność";
-static const char text_1_installed_label[] = "Zainstalowana";
-static const char text_1_installing_update[] = "Instalowanie aktualizacji";
 static const char text_1_interrupted[] = "Przerwano";
 static const char text_1_invalid_display_settings[] = "Nieprawidłowe ustawienia ekranu";
-static const char text_1_invalid_form_size[] = "Nieprawidłowy rozmiar formularza";
-static const char text_1_invalid_wi_fi_details[] = "Nieprawidłowe dane Wi-Fi";
 static const char text_1_it_is_waiting_for_your_permission_or_answer[] = "Czeka na Twoją zgodę lub odpowiedź.";
-static const char text_1_join_s_password_s_open_http_192_168_4[] = "Połącz z %s\nHasło: %s\nOtwórz http://192.168.4.1";
 static const char text_1_joining_wi_fi[] = "Łączę z Wi-Fi";
 static const char text_1_joining_your_wi_fi[] = "Łączę z Twoim Wi-Fi";
 static const char text_1_just_crabbin_around[] = "tak sobie krabuję";
 static const char text_1_just_five_more_minutes[] = "jeszcze pięć minut…";
-static const char text_1_keep_clawpal_powered[] = "Nie odłączaj zasilania. Ustawienia i parowanie zostaną zachowane.";
 static const char text_1_keep_clawpal_running_in_your_pc_s_tray_both[] = "Pozostaw ClawPal w zasobniku PC.\nOba urządzenia muszą być w tej samej sieci.";
 static const char text_1_keep_clawpal_running_in_your_pc_s_tray_limits[] = "Pozostaw ClawPal w zasobniku PC.\nLimity wrócą po ponownym połączeniu.";
 static const char text_1_keep_clawpal_running_in_your_pc_s_tray_recorded[] = "Pozostaw ClawPal w zasobniku PC.\nAktywność wróci po ponownym połączeniu.";
-static const char text_1_last_activity_s[] = "Ostatnia aktywność: %s";
 static const char text_1_last_reading_u_min_ago_reconnecting[] = "Odczyt sprzed %u min. Łączę ponownie...";
 static const char text_1_last_reading_u_s_ago_reconnecting[] = "Odczyt sprzed %u s. Łączę ponownie...";
 static const char text_1_lasts_until_reset[] = "Wystarczy do odnowienia";
-static const char text_1_let_s_connect_your_buddy[] = "Połączmy Twojego Buddy.";
 static const char text_1_limit_reached[] = "Limit wyczerpany";
-static const char text_1_limits_from_your_pc[] = "Limity z Twojego PC";
 static const char text_1_limits_unavailable[] = "Limity niedostępne";
 static const char text_1_live_over_usb[] = "Na żywo przez USB";
-static const char text_1_live_over_wi_fi[] = "Na żywo przez Wi-Fi";
-static const char text_1_live_pc_readings[] = "Bieżące odczyty PC";
 static const char text_1_load[] = "% użycia";
 static const char text_1_loading_weather[] = "Wczytuję pogodę";
 static const char text_1_local_snapshot[] = "Lokalny zapis";
-static const char text_1_local_time[] = "Czas lokalny";
 static const char text_1_lock_pc[] = "Zablokuj PC";
 static const char text_1_looking_for_lyrics[] = "Szukam tekstu...";
 static const char text_1_lu_d_ago[] = "%lu dni temu";
@@ -797,10 +680,7 @@ static const char text_1_mute_mic[] = "Wycisz mikrofon";
 static const char text_1_mute_sound[] = "Wycisz dźwięk";
 static const char text_1_muted[] = "Wyciszone";
 static const char text_1_network[] = "Sieć";
-static const char text_1_network_label[] = "Sieć";
-static const char text_1_network_name[] = "Nazwa sieci";
 static const char text_1_network_startup_failed_restart_buddy[] = "Nie udało się uruchomić sieci. Uruchom Buddy ponownie.";
-static const char text_1_new_label[] = "Nowa";
 static const char text_1_next[] = "Następny";
 static const char text_1_no_account_limits_available[] = "Brak dostępnych limitów konta";
 static const char text_1_no_limits_reported[] = "Brak zgłoszonych limitów";
@@ -823,12 +703,10 @@ static const char text_1_now_playing[] = "Teraz gra";
 static const char text_1_on_it[] = "już działam!";
 static const char text_1_one_file_at_a_time[] = "po jednym pliku…";
 static const char text_1_online[] = "Połączony";
-static const char text_1_open[] = "Otwórz";
 static const char text_1_open_claude_on_your_pc[] = "Otwórz Claude Code na PC";
 static const char text_1_open_claude_or_chatgpt_on_your_pc_your_available[] = "Otwórz Claude Code na PC. Jeśli brakuje danych, połącz go w ustawieniach aplikacji ClawPal.";
 static const char text_1_open_codex_on_your_pc[] = "Otwórz Codex na PC";
 static const char text_1_open_codex_or_chatgpt_on_your_pc_your_available[] = "Otwórz Codex lub ChatGPT na PC.\nDostępne limity konta pojawią się tutaj.";
-static const char text_1_open_settings[] = "Otwórz ustawienia";
 static const char text_1_open_spotify_on_your_pc[] = "Włącz coś na PC";
 static const char text_1_outside_at_a_glance[] = "Co słychać za oknem";
 static const char text_1_overview[] = "Podgląd";
@@ -837,7 +715,6 @@ static const char text_1_partial_snapshot[] = "Niepełny zapis";
 static const char text_1_partly_cloudy[] = "Lekkie chmury";
 static const char text_1_pause[] = "Pauza";
 static const char text_1_paused[] = "Wstrzymano";
-static const char text_1_paused_on_your_pc[] = "Pauza na Twoim PC";
 static const char text_1_pc_away[] = "PC nieaktywny";
 static const char text_1_pc_disconnected_reconnect_to_control_spotify[] = "PC rozłączony. Połącz go, aby sterować odtwarzaniem.";
 static const char text_1_pc_is_locked[] = "PC jest zablokowany";
@@ -861,11 +738,9 @@ static const char text_1_pins_offline_title[] = "Komputer jest offline";
 static const char text_1_pins_remove_all[] = "Usuń wszystkie";
 static const char text_1_pins_remove_all_body_u[] = "Wszystkie przypięcia (%u) znikną z wyświetlacza i z komputera.";
 static const char text_1_pins_remove_all_title[] = "Usunąć wszystkie przypięcia?";
-static const char text_1_play[] = "Odtwórz";
 static const char text_1_play_pause[] = "Odtwórz/pauza";
 static const char text_1_playback_returns_when_your_pc_reconnects[] = "Odtwarzanie wróci, gdy PC się połączy.";
 static const char text_1_playing[] = "Odtwarzanie";
-static const char text_1_playing_on_your_pc[] = "Gra na Twoim PC";
 static const char text_1_plugin_author_label[] = "Autor";
 static const char text_1_plugin_cancel[] = "Anuluj";
 static const char text_1_plugin_crashed_body[] = "ClawPal uruchomił się ponownie, gdy ta aplikacja działała. Włącz ją znowu tylko, jeśli jej ufasz.";
@@ -895,10 +770,8 @@ static const char text_1_plugin_unverified[] = "Niezweryfikowana";
 static const char text_1_plugin_verified[] = "Zweryfikowana";
 static const char text_1_plugin_version_label[] = "Wersja";
 static const char text_1_pm[] = "PM";
-static const char text_1_precip[] = "Opady %";
 static const char text_1_precipitation[] = "Opady";
 static const char text_1_pretending_this_is_a_music_video[] = "udaję, że to teledysk";
-static const char text_1_previous[] = "Poprzedni";
 static const char text_1_print_bed[] = "Stół";
 static const char text_1_print_code_label[] = "Kod";
 static const char text_1_print_done_at_s[] = "Koniec o %s";
@@ -906,7 +779,6 @@ static const char text_1_print_error_body[] = "Drukarka zgłosiła problem i cze
 static const char text_1_print_failed_body[] = "Drukarka zatrzymała się przed końcem. Sprawdź ją przed kolejnym wydrukiem.";
 static const char text_1_print_failed_title[] = "Wydruk przerwany";
 static const char text_1_print_filament_body[] = "Czeka na filament. Załaduj go w drukarce, aby kontynuować.";
-static const char text_1_print_file_label[] = "Plik";
 static const char text_1_print_finished[] = "Gotowe";
 static const char text_1_print_finished_body[] = "Można go zdjąć z płyty.";
 static const char text_1_print_finished_title[] = "Wydruk gotowy";
@@ -931,7 +803,6 @@ static const char text_1_print_progress_label[] = "Postęp";
 static const char text_1_print_ready[] = "Gotowa";
 static const char text_1_print_show_printer[] = "Pokaż drukarkę";
 static const char text_1_print_stopped[] = "Przerwany";
-static const char text_1_print_time_left[] = "Pozostało";
 static const char text_1_printer[] = "Drukarka";
 static const char text_1_project_label[] = "Projekt";
 static const char text_1_rain[] = "Deszcz";
@@ -939,26 +810,19 @@ static const char text_1_reading_your_claude_account_on_the_pc_your_limits[] = "
 static const char text_1_reading_your_codex_account_on_the_pc_your_limits[] = "Odczytuję konto Codex na PC.\nLimity pojawią się po otrzymaniu odpowiedzi.";
 static const char text_1_ready[] = "Gotowy";
 static const char text_1_ready_5ba178[] = " / gotowy";
-static const char text_1_ready_to_start[] = "Gotowy do startu";
 static const char text_1_ready_when_your_pc_is[] = "Gotowy razem z Twoim PC.";
-static const char text_1_receiving_the_update[] = "Odbieranie aktualizacji przez Wi-Fi";
 static const char text_1_recent[] = "Niedawne";
 static const char text_1_recent_task_records_will_appear_when_the_pc_can[] = "Ostatnie zadania pojawią się, gdy PC je odczyta.";
 static const char text_1_recently_working[] = "Ostatnio aktywne";
 static const char text_1_recharging_the_claws[] = "ładuję szczypce";
-static const char text_1_reconnecting_to_wi_fi[] = "Ponowne łączenie z Wi-Fi";
 static const char text_1_recorded_activity[] = "Zapisana aktywność";
-static const char text_1_recorded_locally[] = "Zapis lokalny";
-static const char text_1_remaining[] = "pozostało";
 static const char text_1_reset[] = "Wyzeruj";
 static const char text_1_reset_time_unavailable[] = "Czas odnowienia nieznany";
 static const char text_1_resets_in_s[] = "Odnowienie za %s";
 static const char text_1_resets_value[] = "Odnowienie: %s";
-static const char text_1_restarting_into_the_new_version[] = "Uruchamianie nowej wersji";
 static const char text_1_resume[] = "Wznów";
 static const char text_1_running[] = "Odliczam";
 static const char text_1_running_12d2cf[] = " / odliczam";
-static const char text_1_running_in_background[] = "Działa w tle";
 static const char text_1_runs_out_around_s[] = "Skończy się ok. %s";
 static const char text_1_s_lu_d_ago[] = "%s %lu dni temu";
 static const char text_1_s_lu_h_ago[] = "%s %lu godz. temu";
@@ -969,23 +833,14 @@ static const char text_1_s_s_recent_local_records_only[] = "%s %s / Tylko ostatn
 static const char text_1_s_updated_u_min_ago[] = "%s  /  Odświeżono %u min temu";
 static const char text_1_saved_limits_waiting_for_an_update[] = "Zapisane limity / Czekam na odświeżenie";
 static const char text_1_saved_lu_min_ago[] = "Zapis / %lu min temu";
-static const char text_1_screens_off[] = "Wyłącz ekrany";
 static const char text_1_screenshot[] = "Zrzut ekranu";
 static const char text_1_seconds[] = "Sekundy";
-static const char text_1_sending[] = "Wysyłanie...";
 static const char text_1_sending_to_spotify[] = "Wysyłam do odtwarzacza...";
 static const char text_1_sensor_unavailable[] = "Czujnik niedostępny";
 static const char text_1_set_a_duration[] = "Ustaw czas";
-static const char text_1_settings_stay[] = "Ustawienia pozostają na urządzeniu.";
-static const char text_1_setup_heading[] = "Małe połączenie.";
-static const char text_1_setup_intro[] = "Połącz ClawPal z siecią Wi-Fi 2,4 GHz. PC może korzystać z kabla Ethernet lub Wi-Fi w tej samej sieci.";
-static const char text_1_setup_needed[] = "Wymagana konfiguracja";
-static const char text_1_setup_network_required[] = "Wymagana sieć konfiguracji";
-static const char text_1_setup_title[] = "ClawPal Wi-Fi";
 static const char text_1_shhh_crab_is_eeping[] = "ciii… krabik śpi";
 static const char text_1_shortcuts[] = "Skróty";
 static const char text_1_shortcuts_changed_try_again[] = "Skróty się zmieniły. Spróbuj ponownie.";
-static const char text_1_show_desktop[] = "Pokaż pulpit";
 static const char text_1_show_on_pc[] = "Pokaż na PC";
 static const char text_1_showers[] = "Przelotny deszcz";
 static const char text_1_sign_in_on_your_pc[] = "Zaloguj się na PC";
@@ -996,22 +851,17 @@ static const char text_1_snapshot_unavailable[] = "Zrzut niedostępny";
 static const char text_1_snow[] = "Śnieg";
 static const char text_1_snow_showers[] = "Przelotny śnieg";
 static const char text_1_sound_muted[] = "Dźwięk wyciszony";
-static const char text_1_spotify[] = "Spotify";
 static const char text_1_spotify_isn_t_ready_start_playback_on_your_pc[] = "Odtwarzacz nie jest gotowy. Włącz odtwarzanie na PC.";
 static const char text_1_spotify_playback[] = "Odtwarzanie multimediów";
 static const char text_1_standing_by_professionally[] = "profesjonalnie czekam";
 static const char text_1_start[] = "Start";
-static const char text_1_start_a_song_on_your_pc[] = "Włącz utwór na PC";
 static const char text_1_start_a_track_in_spotify[] = "Włącz odtwarzanie na PC.";
 static const char text_1_start_again[] = "Jeszcze raz";
-static const char text_1_starting_wi_fi[] = "Uruchamiam Wi-Fi";
 static const char text_1_sunny[] = "Słonecznie";
 static const char text_1_system_sounds[] = "Dźwięki systemowe";
 static const char text_1_taking_this_somewhere_safe[] = "niosę w bezpieczne miejsce";
 static const char text_1_task_activity_unavailable[] = "Aktywność zadań niedostępna";
-static const char text_1_task_manager[] = "Menedżer zadań";
 static const char text_1_tasks[] = "Zadania";
-static const char text_1_temp[] = "Temp.";
 static const char text_1_temperature[] = "temperatura";
 static const char text_1_the_pc_could_not_read_local_task_records_buddy[] = "PC nie odczytał zapisów zadań.\nBuddy spróbuje ponownie automatycznie.";
 static const char text_1_the_pc_could_not_refresh_your_account_limits_buddy[] = "PC nie odświeżył limitów konta.\nBuddy spróbuje ponownie automatycznie.";
@@ -1038,17 +888,12 @@ static const char text_1_untitled_task[] = "Zadanie bez tytułu";
 static const char text_1_untitled_track[] = "Bez tytułu";
 static const char text_1_up[] = "Wysyłanie";
 static const char text_1_update_clawpal_on_your_pc[] = "Zaktualizuj ClawPal na PC";
-static const char text_1_update_failed_current_kept[] = "Aktualizacja się nie powiodła. Obecna wersja pozostaje zainstalowana.";
 static const char text_1_update_or_install_claude_on_your_pc_buddy_needs[] = "Zainstaluj lub zaktualizuj Claude Code na PC.\nBuddy potrzebuje lokalnego dostępu do konta.";
 static const char text_1_update_or_install_codex_on_your_pc_buddy_needs[] = "Zainstaluj lub zaktualizuj Codex na PC.\nBuddy potrzebuje lokalnego dostępu do konta.";
-static const char text_1_update_stopped[] = "Aktualizacja przerwana";
 static const char text_1_updated[] = "Odświeżono";
 static const char text_1_updated_lu_min_ago[] = "Odświeżono %lu min temu";
 static const char text_1_usage[] = "Limity";
 static const char text_1_usage_limit[] = "Limit użycia";
-static const char text_1_use_a_1_32_byte_network_name_and_an[] = "Nazwa sieci: 1-32 bajty. Hasło: 8-63 znaki.";
-static const char text_1_use_the_setup_form[] = "Użyj formularza konfiguracji";
-static const char text_1_use_this_device_s_setup_page[] = "Użyj strony konfiguracji urządzenia";
 static const char text_1_volume_down[] = "Ciszej";
 static const char text_1_volume_u[] = "Głośność %u%%";
 static const char text_1_volume_up[] = "Głośniej";
@@ -1078,8 +923,6 @@ static const char text_1_weekday_4[] = "czw.";
 static const char text_1_weekday_5[] = "pt.";
 static const char text_1_weekday_6[] = "sob.";
 static const char text_1_weekly_limit[] = "Limit tygodniowy";
-static const char text_1_welcome_home[] = "Witaj w domu";
-static const char text_1_wi_fi_change[] = "Zmiana sieci Wi-Fi";
 static const char text_1_wi_fi_network[] = "Sieć Wi-Fi";
 static const char text_1_wi_fi_not_configured[] = "Wi-Fi nieskonfigurowane";
 static const char text_1_wifi_address_signal[] = "%s  ·  sygnał: %s";
@@ -1123,7 +966,6 @@ static const char text_1_your_account_did_not_report_a_usage_window_buddy[] = "K
 static const char text_1_your_account_limits[] = "Limity Twojego konta";
 static const char text_1_your_account_limits_are_not_available_yet_buddy_will[] = "Limity konta nie są jeszcze dostępne.\nBuddy spróbuje ponownie automatycznie.";
 static const char text_1_your_apps_and_your_crab[] = "Twoje apki i Twój krab";
-static const char text_1_your_apps_together_tap_one_to_open[] = "Twoje apki. Dotknij, aby otworzyć.";
 static const char text_1_your_buddy_at_a_glance[] = "Twój Buddy w skrócie";
 static const char text_1_your_little_desk_companion[] = "Twój mały towarzysz na biurku";
 static const char text_1_your_music_will_appear_here_automatically[] = "To, co gra, pojawi się tu automatycznie.";
@@ -1165,9 +1007,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_asked_label,
         text_0_audio,
         text_0_authenticated_websocket_upgrade_required,
-        text_0_authentication_required,
-        text_0_automatic_reconnect,
-        text_0_buddy_is_reconnecting_to_your_saved_network_your_pc,
         text_0_buddy_s_address,
         text_0_buddy_will_show_recent_local_task_records_when_they,
         text_0_busy_making_something_happen,
@@ -1178,7 +1017,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_cached_snapshot,
         text_0_cached_updated,
         text_0_carrying_your_very_important_stuff,
-        text_0_checking_the_signature,
         text_0_claude,
         text_0_claude_code_needs_you,
         text_0_claude_no_limits,
@@ -1198,41 +1036,24 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_codex_needs_you,
         text_0_codex_update_needed,
         text_0_completed,
-        text_0_conditions,
-        text_0_confirm_allow,
-        text_0_confirm_deny,
-        text_0_confirm_firmware_body,
-        text_0_confirm_firmware_title,
-        text_0_confirm_on_display_first,
-        text_0_confirm_wifi_body,
-        text_0_confirm_wifi_title,
-        text_0_connect_clawpal,
         text_0_connected,
         text_0_connected_to_your_pc,
         text_0_connecting,
-        text_0_connecting_5f04ae,
         text_0_connecting_a_few_tiny_dots,
-        text_0_connecting_description,
-        text_0_connecting_heading,
-        text_0_connecting_to_wi_fi,
         text_0_connection,
         text_0_consulting_the_crab_brain,
         text_0_could_not_save_settings,
-        text_0_could_not_save_wi_fi,
         text_0_couldn_t_control_spotify_try_again,
         text_0_couldn_t_run_that_shortcut,
         text_0_couldn_t_send_try_again,
         text_0_cpu,
-        text_0_cpu_0f_gpu_0f,
         text_0_cpu_0f_gpu_0f_lines,
         text_0_cpu_load_60_seconds,
         text_0_crabby_business,
         text_0_created_by_minimalpulse,
-        text_0_current,
         text_0_currently_unavailable_vibing,
         text_0_daily_limit,
         text_0_date_format,
-        text_0_day,
         text_0_day_month,
         text_0_details,
         text_0_display_busy,
@@ -1245,11 +1066,8 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_ends_at_s,
         text_0_enjoying_a_brief_moment_of_nothing,
         text_0_every_app_s_volume,
-        text_0_experimental_hardware,
         text_0_feels_like,
         text_0_finding_your_forecast,
-        text_0_finish_wi_fi_setup_using_clawpal_on_your_pc,
-        text_0_firmware_update,
         text_0_fog,
         text_0_forecast_date_format,
         text_0_forecast_is_loading,
@@ -1257,7 +1075,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_fps,
         text_0_freezing_drizzle,
         text_0_freezing_rain,
-        text_0_from_label,
         text_0_game_activity_fps_unavailable,
         text_0_game_activity_live_frame_rate,
         text_0_game_activity_measuring_fps,
@@ -1268,44 +1085,31 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_gpu_memory,
         text_0_heavy_lifting_in_progress,
         text_0_hey_that_s_me,
-        text_0_high_low,
         text_0_high_low_units_precipitation_chance,
         text_0_high_s_low_s,
         text_0_hmm_clawsome_question,
         text_0_home,
         text_0_hours,
         text_0_humidity,
-        text_0_installed_label,
-        text_0_installing_update,
         text_0_interrupted,
         text_0_invalid_display_settings,
-        text_0_invalid_form_size,
-        text_0_invalid_wi_fi_details,
         text_0_it_is_waiting_for_your_permission_or_answer,
-        text_0_join_s_password_s_open_http_192_168_4,
         text_0_joining_wi_fi,
         text_0_joining_your_wi_fi,
         text_0_just_crabbin_around,
         text_0_just_five_more_minutes,
-        text_0_keep_clawpal_powered,
         text_0_keep_clawpal_running_in_your_pc_s_tray_both,
         text_0_keep_clawpal_running_in_your_pc_s_tray_limits,
         text_0_keep_clawpal_running_in_your_pc_s_tray_recorded,
-        text_0_last_activity_s,
         text_0_last_reading_u_min_ago_reconnecting,
         text_0_last_reading_u_s_ago_reconnecting,
         text_0_lasts_until_reset,
-        text_0_let_s_connect_your_buddy,
         text_0_limit_reached,
-        text_0_limits_from_your_pc,
         text_0_limits_unavailable,
         text_0_live_over_usb,
-        text_0_live_over_wi_fi,
-        text_0_live_pc_readings,
         text_0_load,
         text_0_loading_weather,
         text_0_local_snapshot,
-        text_0_local_time,
         text_0_lock_pc,
         text_0_looking_for_lyrics,
         text_0_lu_d_ago,
@@ -1364,10 +1168,7 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_mute_sound,
         text_0_muted,
         text_0_network,
-        text_0_network_label,
-        text_0_network_name,
         text_0_network_startup_failed_restart_buddy,
-        text_0_new_label,
         text_0_next,
         text_0_no_account_limits_available,
         text_0_no_limits_reported,
@@ -1390,12 +1191,10 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_on_it,
         text_0_one_file_at_a_time,
         text_0_online,
-        text_0_open,
         text_0_open_claude_on_your_pc,
         text_0_open_claude_or_chatgpt_on_your_pc_your_available,
         text_0_open_codex_on_your_pc,
         text_0_open_codex_or_chatgpt_on_your_pc_your_available,
-        text_0_open_settings,
         text_0_open_spotify_on_your_pc,
         text_0_outside_at_a_glance,
         text_0_overview,
@@ -1404,7 +1203,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_partly_cloudy,
         text_0_pause,
         text_0_paused,
-        text_0_paused_on_your_pc,
         text_0_pc_away,
         text_0_pc_disconnected_reconnect_to_control_spotify,
         text_0_pc_is_locked,
@@ -1428,11 +1226,9 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_pins_remove_all,
         text_0_pins_remove_all_body_u,
         text_0_pins_remove_all_title,
-        text_0_play,
         text_0_play_pause,
         text_0_playback_returns_when_your_pc_reconnects,
         text_0_playing,
-        text_0_playing_on_your_pc,
         text_0_plugin_author_label,
         text_0_plugin_cancel,
         text_0_plugin_crashed_body,
@@ -1462,10 +1258,8 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_plugin_verified,
         text_0_plugin_version_label,
         text_0_pm,
-        text_0_precip,
         text_0_precipitation,
         text_0_pretending_this_is_a_music_video,
-        text_0_previous,
         text_0_print_bed,
         text_0_print_code_label,
         text_0_print_done_at_s,
@@ -1473,7 +1267,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_print_failed_body,
         text_0_print_failed_title,
         text_0_print_filament_body,
-        text_0_print_file_label,
         text_0_print_finished,
         text_0_print_finished_body,
         text_0_print_finished_title,
@@ -1498,7 +1291,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_print_ready,
         text_0_print_show_printer,
         text_0_print_stopped,
-        text_0_print_time_left,
         text_0_printer,
         text_0_project_label,
         text_0_rain,
@@ -1506,26 +1298,19 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_reading_your_codex_account_on_the_pc_your_limits,
         text_0_ready,
         text_0_ready_5ba178,
-        text_0_ready_to_start,
         text_0_ready_when_your_pc_is,
-        text_0_receiving_the_update,
         text_0_recent,
         text_0_recent_task_records_will_appear_when_the_pc_can,
         text_0_recently_working,
         text_0_recharging_the_claws,
-        text_0_reconnecting_to_wi_fi,
         text_0_recorded_activity,
-        text_0_recorded_locally,
-        text_0_remaining,
         text_0_reset,
         text_0_reset_time_unavailable,
         text_0_resets_in_s,
         text_0_resets_value,
-        text_0_restarting_into_the_new_version,
         text_0_resume,
         text_0_running,
         text_0_running_12d2cf,
-        text_0_running_in_background,
         text_0_runs_out_around_s,
         text_0_s_lu_d_ago,
         text_0_s_lu_h_ago,
@@ -1536,23 +1321,14 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_s_updated_u_min_ago,
         text_0_saved_limits_waiting_for_an_update,
         text_0_saved_lu_min_ago,
-        text_0_screens_off,
         text_0_screenshot,
         text_0_seconds,
-        text_0_sending,
         text_0_sending_to_spotify,
         text_0_sensor_unavailable,
         text_0_set_a_duration,
-        text_0_settings_stay,
-        text_0_setup_heading,
-        text_0_setup_intro,
-        text_0_setup_needed,
-        text_0_setup_network_required,
-        text_0_setup_title,
         text_0_shhh_crab_is_eeping,
         text_0_shortcuts,
         text_0_shortcuts_changed_try_again,
-        text_0_show_desktop,
         text_0_show_on_pc,
         text_0_showers,
         text_0_sign_in_on_your_pc,
@@ -1563,22 +1339,17 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_snow,
         text_0_snow_showers,
         text_0_sound_muted,
-        text_0_spotify,
         text_0_spotify_isn_t_ready_start_playback_on_your_pc,
         text_0_spotify_playback,
         text_0_standing_by_professionally,
         text_0_start,
-        text_0_start_a_song_on_your_pc,
         text_0_start_a_track_in_spotify,
         text_0_start_again,
-        text_0_starting_wi_fi,
         text_0_sunny,
         text_0_system_sounds,
         text_0_taking_this_somewhere_safe,
         text_0_task_activity_unavailable,
-        text_0_task_manager,
         text_0_tasks,
-        text_0_temp,
         text_0_temperature,
         text_0_the_pc_could_not_read_local_task_records_buddy,
         text_0_the_pc_could_not_refresh_your_account_limits_buddy,
@@ -1605,17 +1376,12 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_untitled_track,
         text_0_up,
         text_0_update_clawpal_on_your_pc,
-        text_0_update_failed_current_kept,
         text_0_update_or_install_claude_on_your_pc_buddy_needs,
         text_0_update_or_install_codex_on_your_pc_buddy_needs,
-        text_0_update_stopped,
         text_0_updated,
         text_0_updated_lu_min_ago,
         text_0_usage,
         text_0_usage_limit,
-        text_0_use_a_1_32_byte_network_name_and_an,
-        text_0_use_the_setup_form,
-        text_0_use_this_device_s_setup_page,
         text_0_volume_down,
         text_0_volume_u,
         text_0_volume_up,
@@ -1645,8 +1411,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_weekday_5,
         text_0_weekday_6,
         text_0_weekly_limit,
-        text_0_welcome_home,
-        text_0_wi_fi_change,
         text_0_wi_fi_network,
         text_0_wi_fi_not_configured,
         text_0_wifi_address_signal,
@@ -1690,7 +1454,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_0_your_account_limits,
         text_0_your_account_limits_are_not_available_yet_buddy_will,
         text_0_your_apps_and_your_crab,
-        text_0_your_apps_together_tap_one_to_open,
         text_0_your_buddy_at_a_glance,
         text_0_your_little_desk_companion,
         text_0_your_music_will_appear_here_automatically,
@@ -1732,9 +1495,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_asked_label,
         text_1_audio,
         text_1_authenticated_websocket_upgrade_required,
-        text_1_authentication_required,
-        text_1_automatic_reconnect,
-        text_1_buddy_is_reconnecting_to_your_saved_network_your_pc,
         text_1_buddy_s_address,
         text_1_buddy_will_show_recent_local_task_records_when_they,
         text_1_busy_making_something_happen,
@@ -1745,7 +1505,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_cached_snapshot,
         text_1_cached_updated,
         text_1_carrying_your_very_important_stuff,
-        text_1_checking_the_signature,
         text_1_claude,
         text_1_claude_code_needs_you,
         text_1_claude_no_limits,
@@ -1765,41 +1524,24 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_codex_needs_you,
         text_1_codex_update_needed,
         text_1_completed,
-        text_1_conditions,
-        text_1_confirm_allow,
-        text_1_confirm_deny,
-        text_1_confirm_firmware_body,
-        text_1_confirm_firmware_title,
-        text_1_confirm_on_display_first,
-        text_1_confirm_wifi_body,
-        text_1_confirm_wifi_title,
-        text_1_connect_clawpal,
         text_1_connected,
         text_1_connected_to_your_pc,
         text_1_connecting,
-        text_1_connecting_5f04ae,
         text_1_connecting_a_few_tiny_dots,
-        text_1_connecting_description,
-        text_1_connecting_heading,
-        text_1_connecting_to_wi_fi,
         text_1_connection,
         text_1_consulting_the_crab_brain,
         text_1_could_not_save_settings,
-        text_1_could_not_save_wi_fi,
         text_1_couldn_t_control_spotify_try_again,
         text_1_couldn_t_run_that_shortcut,
         text_1_couldn_t_send_try_again,
         text_1_cpu,
-        text_1_cpu_0f_gpu_0f,
         text_1_cpu_0f_gpu_0f_lines,
         text_1_cpu_load_60_seconds,
         text_1_crabby_business,
         text_1_created_by_minimalpulse,
-        text_1_current,
         text_1_currently_unavailable_vibing,
         text_1_daily_limit,
         text_1_date_format,
-        text_1_day,
         text_1_day_month,
         text_1_details,
         text_1_display_busy,
@@ -1812,11 +1554,8 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_ends_at_s,
         text_1_enjoying_a_brief_moment_of_nothing,
         text_1_every_app_s_volume,
-        text_1_experimental_hardware,
         text_1_feels_like,
         text_1_finding_your_forecast,
-        text_1_finish_wi_fi_setup_using_clawpal_on_your_pc,
-        text_1_firmware_update,
         text_1_fog,
         text_1_forecast_date_format,
         text_1_forecast_is_loading,
@@ -1824,7 +1563,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_fps,
         text_1_freezing_drizzle,
         text_1_freezing_rain,
-        text_1_from_label,
         text_1_game_activity_fps_unavailable,
         text_1_game_activity_live_frame_rate,
         text_1_game_activity_measuring_fps,
@@ -1835,44 +1573,31 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_gpu_memory,
         text_1_heavy_lifting_in_progress,
         text_1_hey_that_s_me,
-        text_1_high_low,
         text_1_high_low_units_precipitation_chance,
         text_1_high_s_low_s,
         text_1_hmm_clawsome_question,
         text_1_home,
         text_1_hours,
         text_1_humidity,
-        text_1_installed_label,
-        text_1_installing_update,
         text_1_interrupted,
         text_1_invalid_display_settings,
-        text_1_invalid_form_size,
-        text_1_invalid_wi_fi_details,
         text_1_it_is_waiting_for_your_permission_or_answer,
-        text_1_join_s_password_s_open_http_192_168_4,
         text_1_joining_wi_fi,
         text_1_joining_your_wi_fi,
         text_1_just_crabbin_around,
         text_1_just_five_more_minutes,
-        text_1_keep_clawpal_powered,
         text_1_keep_clawpal_running_in_your_pc_s_tray_both,
         text_1_keep_clawpal_running_in_your_pc_s_tray_limits,
         text_1_keep_clawpal_running_in_your_pc_s_tray_recorded,
-        text_1_last_activity_s,
         text_1_last_reading_u_min_ago_reconnecting,
         text_1_last_reading_u_s_ago_reconnecting,
         text_1_lasts_until_reset,
-        text_1_let_s_connect_your_buddy,
         text_1_limit_reached,
-        text_1_limits_from_your_pc,
         text_1_limits_unavailable,
         text_1_live_over_usb,
-        text_1_live_over_wi_fi,
-        text_1_live_pc_readings,
         text_1_load,
         text_1_loading_weather,
         text_1_local_snapshot,
-        text_1_local_time,
         text_1_lock_pc,
         text_1_looking_for_lyrics,
         text_1_lu_d_ago,
@@ -1931,10 +1656,7 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_mute_sound,
         text_1_muted,
         text_1_network,
-        text_1_network_label,
-        text_1_network_name,
         text_1_network_startup_failed_restart_buddy,
-        text_1_new_label,
         text_1_next,
         text_1_no_account_limits_available,
         text_1_no_limits_reported,
@@ -1957,12 +1679,10 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_on_it,
         text_1_one_file_at_a_time,
         text_1_online,
-        text_1_open,
         text_1_open_claude_on_your_pc,
         text_1_open_claude_or_chatgpt_on_your_pc_your_available,
         text_1_open_codex_on_your_pc,
         text_1_open_codex_or_chatgpt_on_your_pc_your_available,
-        text_1_open_settings,
         text_1_open_spotify_on_your_pc,
         text_1_outside_at_a_glance,
         text_1_overview,
@@ -1971,7 +1691,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_partly_cloudy,
         text_1_pause,
         text_1_paused,
-        text_1_paused_on_your_pc,
         text_1_pc_away,
         text_1_pc_disconnected_reconnect_to_control_spotify,
         text_1_pc_is_locked,
@@ -1995,11 +1714,9 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_pins_remove_all,
         text_1_pins_remove_all_body_u,
         text_1_pins_remove_all_title,
-        text_1_play,
         text_1_play_pause,
         text_1_playback_returns_when_your_pc_reconnects,
         text_1_playing,
-        text_1_playing_on_your_pc,
         text_1_plugin_author_label,
         text_1_plugin_cancel,
         text_1_plugin_crashed_body,
@@ -2029,10 +1746,8 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_plugin_verified,
         text_1_plugin_version_label,
         text_1_pm,
-        text_1_precip,
         text_1_precipitation,
         text_1_pretending_this_is_a_music_video,
-        text_1_previous,
         text_1_print_bed,
         text_1_print_code_label,
         text_1_print_done_at_s,
@@ -2040,7 +1755,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_print_failed_body,
         text_1_print_failed_title,
         text_1_print_filament_body,
-        text_1_print_file_label,
         text_1_print_finished,
         text_1_print_finished_body,
         text_1_print_finished_title,
@@ -2065,7 +1779,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_print_ready,
         text_1_print_show_printer,
         text_1_print_stopped,
-        text_1_print_time_left,
         text_1_printer,
         text_1_project_label,
         text_1_rain,
@@ -2073,26 +1786,19 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_reading_your_codex_account_on_the_pc_your_limits,
         text_1_ready,
         text_1_ready_5ba178,
-        text_1_ready_to_start,
         text_1_ready_when_your_pc_is,
-        text_1_receiving_the_update,
         text_1_recent,
         text_1_recent_task_records_will_appear_when_the_pc_can,
         text_1_recently_working,
         text_1_recharging_the_claws,
-        text_1_reconnecting_to_wi_fi,
         text_1_recorded_activity,
-        text_1_recorded_locally,
-        text_1_remaining,
         text_1_reset,
         text_1_reset_time_unavailable,
         text_1_resets_in_s,
         text_1_resets_value,
-        text_1_restarting_into_the_new_version,
         text_1_resume,
         text_1_running,
         text_1_running_12d2cf,
-        text_1_running_in_background,
         text_1_runs_out_around_s,
         text_1_s_lu_d_ago,
         text_1_s_lu_h_ago,
@@ -2103,23 +1809,14 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_s_updated_u_min_ago,
         text_1_saved_limits_waiting_for_an_update,
         text_1_saved_lu_min_ago,
-        text_1_screens_off,
         text_1_screenshot,
         text_1_seconds,
-        text_1_sending,
         text_1_sending_to_spotify,
         text_1_sensor_unavailable,
         text_1_set_a_duration,
-        text_1_settings_stay,
-        text_1_setup_heading,
-        text_1_setup_intro,
-        text_1_setup_needed,
-        text_1_setup_network_required,
-        text_1_setup_title,
         text_1_shhh_crab_is_eeping,
         text_1_shortcuts,
         text_1_shortcuts_changed_try_again,
-        text_1_show_desktop,
         text_1_show_on_pc,
         text_1_showers,
         text_1_sign_in_on_your_pc,
@@ -2130,22 +1827,17 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_snow,
         text_1_snow_showers,
         text_1_sound_muted,
-        text_1_spotify,
         text_1_spotify_isn_t_ready_start_playback_on_your_pc,
         text_1_spotify_playback,
         text_1_standing_by_professionally,
         text_1_start,
-        text_1_start_a_song_on_your_pc,
         text_1_start_a_track_in_spotify,
         text_1_start_again,
-        text_1_starting_wi_fi,
         text_1_sunny,
         text_1_system_sounds,
         text_1_taking_this_somewhere_safe,
         text_1_task_activity_unavailable,
-        text_1_task_manager,
         text_1_tasks,
-        text_1_temp,
         text_1_temperature,
         text_1_the_pc_could_not_read_local_task_records_buddy,
         text_1_the_pc_could_not_refresh_your_account_limits_buddy,
@@ -2172,17 +1864,12 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_untitled_track,
         text_1_up,
         text_1_update_clawpal_on_your_pc,
-        text_1_update_failed_current_kept,
         text_1_update_or_install_claude_on_your_pc_buddy_needs,
         text_1_update_or_install_codex_on_your_pc_buddy_needs,
-        text_1_update_stopped,
         text_1_updated,
         text_1_updated_lu_min_ago,
         text_1_usage,
         text_1_usage_limit,
-        text_1_use_a_1_32_byte_network_name_and_an,
-        text_1_use_the_setup_form,
-        text_1_use_this_device_s_setup_page,
         text_1_volume_down,
         text_1_volume_u,
         text_1_volume_up,
@@ -2212,8 +1899,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_weekday_5,
         text_1_weekday_6,
         text_1_weekly_limit,
-        text_1_welcome_home,
-        text_1_wi_fi_change,
         text_1_wi_fi_network,
         text_1_wi_fi_not_configured,
         text_1_wifi_address_signal,
@@ -2257,7 +1942,6 @@ const char *const buddy_language_texts[][BT_COUNT] = {
         text_1_your_account_limits,
         text_1_your_account_limits_are_not_available_yet_buddy_will,
         text_1_your_apps_and_your_crab,
-        text_1_your_apps_together_tap_one_to_open,
         text_1_your_buddy_at_a_glance,
         text_1_your_little_desk_companion,
         text_1_your_music_will_appear_here_automatically,
@@ -2270,11 +1954,8 @@ const char *const buddy_language_texts[][BT_COUNT] = {
     },
 };
 
-static const char studio_0_buddy_is_reconnecting_to_your_saved_network_your_pc[] = "Reconnecting to your saved network.\nYour PC readings will appear automatically.";
 static const char studio_0_buddy_s_address[] = "Display address";
 static const char studio_0_buddy_will_show_recent_local_task_records_when_they[] = "Recent local task records appear here when they are available.";
-static const char studio_0_finish_wi_fi_setup_using_clawpal_on_your_pc[] = "Finish Wi-Fi setup using ClawPal on your PC.\nAfter setup, the display reconnects automatically.";
-static const char studio_0_let_s_connect_your_buddy[] = "Let's connect your display.";
 static const char studio_0_network_startup_failed_restart_buddy[] = "Network startup failed. Restart ClawPal.";
 static const char studio_0_sign_in_to_claude_on_your_pc_buddy_will[] = "Sign in to Claude Code on your PC.\nYour account limits will appear automatically.";
 static const char studio_0_sign_in_to_codex_on_your_pc_buddy_will[] = "Sign in to Codex on your PC.\nYour account limits will appear automatically.";
@@ -2287,11 +1968,8 @@ static const char studio_0_your_account_limits_are_not_available_yet_buddy_will[
 static const char studio_0_your_apps_and_your_crab[] = "Your apps at a glance";
 static const char studio_0_your_buddy_at_a_glance[] = "Everything at a glance";
 static const char studio_0_your_little_desk_companion[] = "Your desk, at a glance";
-static const char studio_1_buddy_is_reconnecting_to_your_saved_network_your_pc[] = "Łączę z zapisaną siecią.\nOdczyty PC pojawią się automatycznie.";
 static const char studio_1_buddy_s_address[] = "Adres wyświetlacza";
 static const char studio_1_buddy_will_show_recent_local_task_records_when_they[] = "Dostępne lokalne zapisy zadań pojawią się tutaj.";
-static const char studio_1_finish_wi_fi_setup_using_clawpal_on_your_pc[] = "Skonfiguruj Wi-Fi w ClawPal na PC.\nWyświetlacz będzie łączyć się automatycznie.";
-static const char studio_1_let_s_connect_your_buddy[] = "Połączmy Twój wyświetlacz.";
 static const char studio_1_network_startup_failed_restart_buddy[] = "Nie udało się uruchomić sieci. Uruchom ClawPal ponownie.";
 static const char studio_1_sign_in_to_claude_on_your_pc_buddy_will[] = "Zaloguj się do Claude Code na PC.\nLimity konta pojawią się automatycznie.";
 static const char studio_1_sign_in_to_codex_on_your_pc_buddy_will[] = "Zaloguj się do Codex na PC.\nLimity konta pojawią się automatycznie.";
@@ -2306,11 +1984,8 @@ static const char studio_1_your_buddy_at_a_glance[] = "Wszystko w skrócie";
 static const char studio_1_your_little_desk_companion[] = "Twoje biurko w skrócie";
 const char *const buddy_language_studio_texts[][BT_COUNT] = {
     { /* en */
-        [BT_BUDDY_IS_RECONNECTING_TO_YOUR_SAVED_NETWORK_YOUR_PC] = studio_0_buddy_is_reconnecting_to_your_saved_network_your_pc,
         [BT_BUDDY_S_ADDRESS] = studio_0_buddy_s_address,
         [BT_BUDDY_WILL_SHOW_RECENT_LOCAL_TASK_RECORDS_WHEN_THEY] = studio_0_buddy_will_show_recent_local_task_records_when_they,
-        [BT_FINISH_WI_FI_SETUP_USING_CLAWPAL_ON_YOUR_PC] = studio_0_finish_wi_fi_setup_using_clawpal_on_your_pc,
-        [BT_LET_S_CONNECT_YOUR_BUDDY] = studio_0_let_s_connect_your_buddy,
         [BT_NETWORK_STARTUP_FAILED_RESTART_BUDDY] = studio_0_network_startup_failed_restart_buddy,
         [BT_SIGN_IN_TO_CLAUDE_ON_YOUR_PC_BUDDY_WILL] = studio_0_sign_in_to_claude_on_your_pc_buddy_will,
         [BT_SIGN_IN_TO_CODEX_ON_YOUR_PC_BUDDY_WILL] = studio_0_sign_in_to_codex_on_your_pc_buddy_will,
@@ -2325,11 +2000,8 @@ const char *const buddy_language_studio_texts[][BT_COUNT] = {
         [BT_YOUR_LITTLE_DESK_COMPANION] = studio_0_your_little_desk_companion,
     },
     { /* pl */
-        [BT_BUDDY_IS_RECONNECTING_TO_YOUR_SAVED_NETWORK_YOUR_PC] = studio_1_buddy_is_reconnecting_to_your_saved_network_your_pc,
         [BT_BUDDY_S_ADDRESS] = studio_1_buddy_s_address,
         [BT_BUDDY_WILL_SHOW_RECENT_LOCAL_TASK_RECORDS_WHEN_THEY] = studio_1_buddy_will_show_recent_local_task_records_when_they,
-        [BT_FINISH_WI_FI_SETUP_USING_CLAWPAL_ON_YOUR_PC] = studio_1_finish_wi_fi_setup_using_clawpal_on_your_pc,
-        [BT_LET_S_CONNECT_YOUR_BUDDY] = studio_1_let_s_connect_your_buddy,
         [BT_NETWORK_STARTUP_FAILED_RESTART_BUDDY] = studio_1_network_startup_failed_restart_buddy,
         [BT_SIGN_IN_TO_CLAUDE_ON_YOUR_PC_BUDDY_WILL] = studio_1_sign_in_to_claude_on_your_pc_buddy_will,
         [BT_SIGN_IN_TO_CODEX_ON_YOUR_PC_BUDDY_WILL] = studio_1_sign_in_to_codex_on_your_pc_buddy_will,

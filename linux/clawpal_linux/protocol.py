@@ -1,4 +1,4 @@
-"""The companion protocol, ported from companion/Protocol.cs (the parts this host uses so far).
+"""The display protocol (docs/PROTOCOL.md): the parts this host uses.
 
 Telemetry: one `pc.stats` JSON text frame a second over the WebSocket at /monitor on TCP 42171, each
 acknowledged with `buddy.ack`, reached through the USB link (usb_link.py). Over USB nothing is signed
@@ -12,7 +12,7 @@ import unicodedata
 from dataclasses import dataclass
 
 MONITOR_PORT = 42171
-# The display's limit for a pc.stats frame without the Claude section (Connection.cs).
+# The display's limit for a pc.stats frame without the Claude section.
 MAX_STATS_BYTES = 4096
 # Claude Code's object may take a frame up to this (docs/PROTOCOL.md).
 MAX_STATS_BYTES_WITH_CLAUDE = 6144

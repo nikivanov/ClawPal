@@ -1,7 +1,7 @@
 /* The display's shell: it builds every app's page from the app list (buddy_apps.c), shows the one
  * that is open, and owns what all apps share: the footer with Apps and Home, the Apps menu, the
  * dim and wake handling, the crab's heartbeat, the start screen, apps opening by themselves, and
- * the approval and install screens. Apps never appear here by name; see ui/buddy_app.h. */
+ * the alerts apps raise. Apps never appear here by name; see ui/buddy_app.h. */
 #include "buddy_weather_units.h"
 #include "buddy_theme.h"
 #include "buddy_language_fonts.h"
@@ -36,8 +36,6 @@
 #define CLOCK_DELAY_MS 30000U
 #define TOUCH_WAKE_POLL_MS 40U
 #define BACKLIGHT_RETRY_MS 1000U
-#define CONFIRM_TIMEOUT_MS 60000U
-#define INSTALL_FAILURE_MS 12000U
 #define APP_TRANSITION_MS 1000U
 
 static struct {
@@ -83,23 +81,9 @@ static struct {
      * waiting for the moment the open app allows it. */
     bool auto_seen[BUDDY_APPS_MAX], auto_pending[BUDDY_APPS_MAX];
     buddy_music_control_callback_t music_control_callback;
-    buddy_confirm_callback_t confirm_callback;
-    buddy_confirm_action_t confirm_action;
-    uint32_t confirm_started;
-    char confirm_detail[BUDDY_CONFIRM_DETAIL_SIZE], install_detail[BUDDY_CONFIRM_DETAIL_SIZE];
-    /* The approval prompt. */
-    kit_prompt_t confirm;
     /* Alerts the apps raise over everything, by urgency (buddy_ui_alert_shown). */
     struct { lv_obj_t *page; unsigned urgency; buddy_mascot_state_t mascot; } alerts[4];
     unsigned alert_count;
-    /* A Wi-Fi firmware install in progress. */
-    lv_obj_t *install_page, *install_title, *install_version, *install_track, *install_fill, *install_mascot;
-    lv_obj_t *install_percent, *install_stage_label, *install_note;
-    int install_crab; /* 96 for the doubled crab, 48 for the original on small screens */
-    int install_stage_y;
-    buddy_install_stage_t install_stage;
-    uint32_t install_tick;
-    lv_timer_t *overlay_timer;
     /* The PC reported it is locked or going to sleep. */
     bool pc_away;
     uint32_t away_tick;
@@ -166,13 +150,6 @@ static const buddy_app_def_t *from_home_app(void)
 {
     EACH_APP(def) if (def->flags & BUDDY_APP_FROM_HOME) return def;
     return NULL;
-}
-
-/* The app the display shows while it waits for Wi-Fi setup. */
-static buddy_app_t setup_app(void)
-{
-    EACH_APP(def) if (def->flags & BUDDY_APP_SETUP) return (buddy_app_t)def->id;
-    return BUDDY_APP_HOME;
 }
 
 static bool app_enabled(buddy_app_t app)
@@ -250,7 +227,6 @@ static void open_about(lv_event_t *event)
         lv_obj_set_style_radius(close, buddy_theme_round(8), 0);
         kit_text(close, BT(BT_ABOUT_CLOSE), 16, 14, 112, &buddy_language_font_16, C_ACCENT);
         lv_obj_add_event_cb(close, close_about, LV_EVENT_CLICKED, NULL);
-        if(CLAWPAL_EXPERIMENTAL)kit_text(ui.about_page,BT(BT_EXPERIMENTAL_HARDWARE),32,190,BOARD_DISPLAY_WIDTH-64,&buddy_language_font_14,C_WARNING);
         if(BOARD_DISPLAY_WIDTH<800){
             lv_obj_add_flag(ui.about_page,LV_OBJ_FLAG_SCROLLABLE);lv_obj_set_scroll_dir(ui.about_page,LV_DIR_VER);
             for(uint32_t i=0;i<lv_obj_get_child_cnt(ui.about_page);++i){lv_obj_t *o=lv_obj_get_child(ui.about_page,i);if(lv_obj_check_type(o,&lv_label_class)){lv_obj_set_x(o,12);lv_obj_set_width(o,BOARD_DISPLAY_WIDTH-24);lv_obj_set_style_text_font(o,&buddy_language_font_16,0);}}
@@ -281,7 +257,7 @@ static void refresh_display_power(void)
     ui.power_tick = now;
     bool connected = pc_live();
     if ((connected && view_settings.dim_behavior != 2) || touched != ui.last_touch_tick || ui.wake_touch_active ||
-        ui.confirm_action != BUDDY_CONFIRM_NONE || ui.alert_count || ui.install_stage != BUDDY_INSTALL_NONE) {
+        ui.alert_count) {
         ui.idle_ms = 0;
     } else {
         /* Saturation prevents a long unattended run from waking at tick wrap. */
@@ -380,12 +356,6 @@ static void refresh_app_cards(void)
 static buddy_mascot_state_t mascot_state(void)
 {
     if (ui.startup) return BUDDY_MASCOT_HAPPY;
-    /* The crab carries updates in, celebrates the restart and frowns at a failure. */
-    if (ui.install_stage == BUDDY_INSTALL_FAILED) return BUDDY_MASCOT_ERROR;
-    if (ui.install_stage == BUDDY_INSTALL_RESTARTING) return BUDDY_MASCOT_HAPPY;
-    if (ui.install_stage != BUDDY_INSTALL_NONE) return BUDDY_MASCOT_CARRYING;
-    if (ui.confirm_action != BUDDY_CONFIRM_NONE)
-        return ui.confirm_action == BUDDY_CONFIRM_FIRMWARE ? BUDDY_MASCOT_CARRYING : BUDDY_MASCOT_THINKING;
     /* The most urgent app alert on screen sets the mood. */
     if (ui.alert_count) {
         unsigned top = 0;
@@ -407,17 +377,9 @@ static buddy_mascot_state_t mascot_state(void)
         ui.celebrating = false;
         return BUDDY_MASCOT_IDLE;
     }
-    if (ui.connection == BUDDY_PROVISIONING) return BUDDY_MASCOT_ERROR;
-    return ui.connection == BUDDY_WIFI_CONNECTING ? BUDDY_MASCOT_WORKING : BUDDY_MASCOT_THINKING;
+    return BUDDY_MASCOT_THINKING;
 }
 
-/* The large crab of whichever overlay is on top, if it has one. */
-static lv_obj_t *overlay_mascot(void)
-{
-    if (ui.install_stage != BUDDY_INSTALL_NONE) return ui.install_crab == 96 ? ui.install_mascot : NULL;
-    /* Prompts show a pixel picture instead of a crab. */
-    return NULL;
-}
 
 /* LVGL's indexed decoder reads by line, so avoid transformed indexed images.
  * An exact 2x nibble expansion preserves pixels and alpha without extra flash. */
@@ -438,7 +400,7 @@ static void update_large_frame(const lv_img_dsc_t *source)
     lv_img_cache_invalidate_src(&ui.startup_frame);
     const buddy_app_def_t *def = active_def();
     lv_obj_t *crab = def && def->crab ? def->crab() : NULL;
-    lv_obj_t *target_image = ui.startup_mascot ? ui.startup_mascot : overlay_mascot() ? overlay_mascot() :
+    lv_obj_t *target_image = ui.startup_mascot ? ui.startup_mascot :
         crab ? crab : ui.transition_image;
     lv_img_set_src(target_image, &ui.startup_frame);
     lv_obj_invalidate(target_image);
@@ -461,11 +423,6 @@ static void mascot_tick(lv_timer_t *timer)
     maybe_auto_app();
     EACH_APP(def) if (def->animate) def->animate();
     refresh_app_cards();
-    /* The approval's time runs out visibly. */
-    if (ui.confirm_action != BUDDY_CONFIRM_NONE && ui.confirm.countdown) {
-        uint32_t elapsed = lv_tick_elaps(ui.confirm_started), left = elapsed >= CONFIRM_TIMEOUT_MS ? 0 : CONFIRM_TIMEOUT_MS - elapsed;
-        lv_obj_set_width(ui.confirm.countdown, (lv_coord_t)((int64_t)lv_obj_get_width(ui.confirm.track) * left / CONFIRM_TIMEOUT_MS));
-    }
     if (buddy_theme_has_mascot()) feed_mascot();
 }
 
@@ -482,8 +439,7 @@ static void feed_mascot(void)
     if (def && def->crab_still && def->crab_still()) frame = 0;
     const lv_img_dsc_t *source = &buddy_mascot_frames[state][frame];
     if (def && def->small_crab && !ui.menu_open) def->small_crab(source);
-    if (ui.install_stage != BUDDY_INSTALL_NONE && ui.install_crab == 48) lv_img_set_src(ui.install_mascot, source);
-    if (ui.startup_mascot || overlay_mascot() || (!ui.menu_open && ((def && def->crab) || ui.transition_active)))
+    if (ui.startup_mascot || (!ui.menu_open && ((def && def->crab) || ui.transition_active)))
         update_large_frame(source);
 }
 
@@ -496,23 +452,22 @@ static bool shell_hop(const buddy_app_def_t *def)
 
 static void refresh_visibility(void)
 {
-    const bool need_setup = ui.connection == BUDDY_PROVISIONING;
     const buddy_app_def_t *active = active_def(), *partner = from_home_app();
     EACH_APP(def) if (def->show) def->show(def->id == ui.active_app && !ui.menu_open);
     kit_visible(ui.chooser, ui.menu_open);
-    kit_visible(ui.nav_button, !ui.menu_open && !need_setup && (ui.active_app != BUDDY_APP_HOME || (partner && app_enabled((buddy_app_t)partner->id))));
+    kit_visible(ui.nav_button, !ui.menu_open && (ui.active_app != BUDDY_APP_HOME || (partner && app_enabled((buddy_app_t)partner->id))));
     bool on = false;
     const char *button = active && active->footer_button ? active->footer_button(&on) : NULL;
-    kit_visible(ui.details_button, button && !ui.menu_open && !need_setup);
-    kit_visible(ui.app_transition, shell_hop(active) && !ui.menu_open && ui.transition_active && !need_setup && !ui.startup);
+    kit_visible(ui.details_button, button && !ui.menu_open);
+    kit_visible(ui.app_transition, shell_hop(active) && !ui.menu_open && ui.transition_active && !ui.startup);
     lv_label_set_text(ui.nav_text, ui.active_app == BUDDY_APP_HOME && partner ? buddy_app_title(partner, false) : BT(BT_HOME));
     if (button) lv_label_set_text(ui.details_text, button);
     lv_label_set_text(ui.apps_text, ui.menu_open ? BT(BT_CLOSE) : BT(BT_APPS));
     if (buddy_theme_case()) {
         rail_button(ui.apps_button, ui.apps_text, ui.menu_open);
         rail_button(ui.details_button, ui.details_text, on);
-    } else lv_obj_set_style_text_color(ui.apps_text, kit_color(need_setup ? C_MUTED : C_ACCENT), 0);
-    lv_obj_set_style_opa(ui.apps_button, need_setup ? LV_OPA_50 : LV_OPA_COVER, 0);
+    } else lv_obj_set_style_text_color(ui.apps_text, kit_color(C_ACCENT), 0);
+    lv_obj_set_style_opa(ui.apps_button, LV_OPA_COVER, 0);
     if (!ui.menu_open) for (unsigned i = 0; i < BUDDY_APPS_MAX; ++i) if (ui.app_rows[i]) buddy_ui_motion_cancel(ui.app_rows[i]);
     chooser_layout();
     refresh_app_cards();
@@ -553,8 +508,7 @@ static void refresh_footer(void)
     if (!ui.footer) return;
     char buf[128];
     const buddy_app_def_t *def = active_def();
-    bool shortcut = ui.chip && ui.chip_app->chip(!ui.menu_open && !ui.startup && ui.active_app != ui.chip_app->id &&
-        ui.connection != BUDDY_PROVISIONING);
+    bool shortcut = ui.chip && ui.chip_app->chip(!ui.menu_open && !ui.startup && ui.active_app != ui.chip_app->id);
     /* An app's own footer button (PC Monitor's Details) sits beside Apps and narrows the middle. */
     bool button = !ui.menu_open && def && def->footer_button;
     lv_obj_set_x(ui.footer, button ? 274 : 142);
@@ -640,7 +594,7 @@ static void begin_app_transition(void)
 
 static void activate_app(buddy_app_t app, bool automatic)
 {
-    if (!app_enabled(app) && ui.connection != BUDDY_PROVISIONING) app = BUDDY_APP_HOME;
+    if (!app_enabled(app)) app = BUDDY_APP_HOME;
     bool changed = app != ui.active_app;
     ui.active_app = app;
     ui.offline_automatic = automatic && !pc_live();
@@ -658,7 +612,7 @@ void buddy_ui_leave_app(unsigned id) { if (ui.active_app == id) activate_app(BUD
 
 static void maybe_auto_app(void)
 {
-    if (ui.connection == BUDDY_PROVISIONING || ui.menu_open || ui.startup) return;
+    if (ui.menu_open || ui.startup) return;
     uint32_t age = lv_tick_elaps(ui.last_stats_tick);
     bool fresh_pc = ui.have_stats && pc_live() && age < CLOCK_DELAY_MS;
     /* A locked PC keeps reporting; it counts as away from the moment it locked. */
@@ -718,7 +672,6 @@ static void maybe_auto_app(void)
 static void apps_clicked(lv_event_t *event)
 {
     (void)event;
-    if (ui.connection == BUDDY_PROVISIONING) return;
     ui.menu_open = !ui.menu_open;
     ui.transition_active = false;
     if (!ui.menu_open) maybe_auto_app();
@@ -772,7 +725,6 @@ static void refresh_connection(void)
 static void nav_clicked(lv_event_t *event)
 {
     (void)event;
-    if (ui.connection == BUDDY_PROVISIONING) return;
     const buddy_app_def_t *partner = from_home_app();
     buddy_ui_select_app(ui.active_app == BUDDY_APP_HOME && partner ? (buddy_app_t)partner->id : BUDDY_APP_HOME);
 }
@@ -781,7 +733,7 @@ static void footer_button_clicked(lv_event_t *event)
 {
     (void)event;
     const buddy_app_def_t *def = active_def();
-    if (ui.connection == BUDDY_PROVISIONING || ui.menu_open || !def || !def->footer_clicked) return;
+    if (ui.menu_open || !def || !def->footer_clicked) return;
     def->footer_clicked();
     refresh_visibility();
     animate_destination();
@@ -929,7 +881,7 @@ void buddy_ui_init(void)
     if (ui.screen) return;
     buddy_settings_t look = buddy_settings_get();
     buddy_theme_select(look.theme, look.accent, look.hide_frame);
-    ui.connection = BUDDY_WIFI_CONNECTING;
+    ui.connection = BUDDY_PC_OFFLINE;
     ui.active_app = BUDDY_APP_HOME;
     snprintf(ui.time_text, sizeof(ui.time_text), "--:--");
     ui.last_stats_tick = lv_tick_get();
@@ -1037,18 +989,6 @@ void buddy_ui_set_connection(buddy_connection_state_t state, const char *ssid,
     }
     if (state != BUDDY_PC_CONNECTED) ui.pc_launch_pending = false;
     ui.connection = state;
-    /* Away only explains a quiet PC; it ends when Wi-Fi itself is gone. */
-    if (state != BUDDY_PC_CONNECTED && state != BUDDY_PC_OFFLINE) ui.pc_away = false;
-    if (state == BUDDY_PROVISIONING) {
-        /* Setup instructions always remain accessible, including after Clock. */
-        dismiss_startup();
-        ui.active_app = setup_app();
-        ui.active_automatic = false;
-        clear_pending(0);
-        ui.menu_open = false;
-        ui.transition_active = false;
-        stop_hops();
-    }
     set_string(ui.ssid, sizeof(ui.ssid), ssid);
     set_string(ui.ip, sizeof(ui.ip), ip);
     set_string(ui.message, sizeof(ui.message), detail);
@@ -1110,7 +1050,6 @@ void buddy_ui_set_weather(const buddy_weather_t *weather)
 bool buddy_ui_select_app(buddy_app_t app)
 {
     if (!ui.screen || !app_enabled(app)) return false;
-    if (!(made(app)->flags & BUDDY_APP_SETUP) && ui.connection == BUDDY_PROVISIONING) return false;
     ui.menu_open = false;
     ui.offline_handled = ui.connection != BUDDY_PC_CONNECTED;
     ui.pc_launch_pending = false;
@@ -1132,11 +1071,6 @@ void buddy_ui_apply_settings(const buddy_settings_t *settings)
     refresh_visibility(); refresh_connection(); refresh_footer();
 }
 
-bool buddy_ui_restart_safe(void)
-{
-    return ui.confirm_action == BUDDY_CONFIRM_NONE && ui.install_stage == BUDDY_INSTALL_NONE;
-}
-
 static void set_opacity(void *object, int32_t value) { lv_obj_set_style_opa(object, (lv_opa_t)value, 0); }
 
 void buddy_ui_begin_restart(void)
@@ -1156,185 +1090,16 @@ void buddy_ui_begin_restart(void)
 }
 
 
-/* ---- Full-screen overlays: the approval prompt, app alerts and the install screen ---- */
+/* ---- Full-screen overlays: the alerts apps raise ---- */
 
-/* Overlays stack by urgency: an install above an approval above an alert, the dim shield above all. */
+/* Alerts stack by urgency, the dim shield above all. */
 static void raise_overlays(void)
 {
     for (unsigned urgency = 0; urgency < 4; ++urgency)
         for (unsigned i = 0; i < ui.alert_count; ++i)
             if (ui.alerts[i].urgency == urgency) lv_obj_move_foreground(ui.alerts[i].page);
-    if (ui.confirm.page && ui.confirm_action != BUDDY_CONFIRM_NONE) lv_obj_move_foreground(ui.confirm.page);
-    if (ui.install_page && ui.install_stage != BUDDY_INSTALL_NONE) lv_obj_move_foreground(ui.install_page);
     if (ui.case_frame) lv_obj_move_foreground(ui.case_frame);
     lv_obj_move_foreground(ui.dim_overlay);
-}
-
-static void show_overlay(lv_obj_t *page)
-{
-    kit_visible(page, true);
-    raise_overlays();
-    ui.mascot_state = BUDDY_MASCOT_STATE_COUNT;
-    lv_disp_trig_activity(NULL);
-    refresh_display_power();
-}
-
-static void confirm_answer(bool approved)
-{
-    buddy_confirm_action_t action = ui.confirm_action;
-    if (action == BUDDY_CONFIRM_NONE) return;
-    ui.confirm_action = BUDDY_CONFIRM_NONE;
-    kit_visible(ui.confirm.page, false);
-    /* The install screen names the version that was approved. */
-    if (approved && action == BUDDY_CONFIRM_FIRMWARE) snprintf(ui.install_detail, sizeof(ui.install_detail), "%s", ui.confirm_detail);
-    if (ui.confirm_callback) ui.confirm_callback(action, approved);
-    refresh_display_power();
-}
-
-static void confirm_clicked(lv_event_t *event)
-{
-    confirm_answer(lv_event_get_user_data(event) != NULL);
-}
-
-static void confirm_tick(lv_timer_t *timer)
-{
-    (void)timer;
-    if (ui.confirm_action != BUDDY_CONFIRM_NONE && lv_tick_elaps(ui.confirm_started) >= CONFIRM_TIMEOUT_MS) confirm_answer(false);
-    /* A failed install explains itself, then steps aside; the old firmware keeps running. */
-    if (ui.install_stage == BUDDY_INSTALL_FAILED && lv_tick_elaps(ui.install_tick) >= INSTALL_FAILURE_MS) buddy_ui_set_install(BUDDY_INSTALL_NONE, 0, 0);
-}
-
-void buddy_ui_set_confirm_callback(buddy_confirm_callback_t callback)
-{
-    ui.confirm_callback = callback;
-}
-
-void buddy_ui_request_confirmation(buddy_confirm_action_t action, const char *detail)
-{
-    if (action != BUDDY_CONFIRM_FIRMWARE && action != BUDDY_CONFIRM_WIFI) return;
-    if (!ui.confirm.page) kit_prompt_create(&ui.confirm, ui.screen, confirm_clicked);
-    if (!ui.overlay_timer) ui.overlay_timer = lv_timer_create(confirm_tick, 1000, NULL);
-    if (!detail) detail = "";
-    if (ui.confirm_action == action && strcmp(detail, ui.confirm_detail) == 0) return;
-    if (ui.confirm_action != action) ui.confirm_started = lv_tick_get();
-    ui.confirm_action = action;
-    snprintf(ui.confirm_detail, sizeof(ui.confirm_detail), "%s", detail);
-    bool firmware = action == BUDDY_CONFIRM_FIRMWARE;
-    lv_label_set_text(ui.confirm.eyebrow, BT(firmware ? BT_FIRMWARE_UPDATE : BT_WI_FI_CHANGE));
-    lv_label_set_text(ui.confirm.title, BT(firmware ? BT_CONFIRM_FIRMWARE_TITLE : BT_CONFIRM_WIFI_TITLE));
-    lv_label_set_text(ui.confirm.body, BT(firmware ? BT_CONFIRM_FIRMWARE_BODY : BT_CONFIRM_WIFI_BODY));
-    ui.confirm.rows = 0;
-    if (firmware) {
-        kit_prompt_row(&ui.confirm, BT(BT_INSTALLED_LABEL), esp_app_get_description()->version);
-        kit_prompt_row(&ui.confirm, BT(BT_NEW_LABEL), detail);
-    } else kit_prompt_row(&ui.confirm, BT(BT_NETWORK_LABEL), detail);
-    /* The request carries no PC name; the paired PC's own telemetry does. */
-    if (ui.have_stats) kit_prompt_row(&ui.confirm, BT(BT_FROM_LABEL), ui.stats.hostname);
-    lv_label_set_text(ui.confirm.secondary_label, BT(BT_CONFIRM_DENY));
-    lv_label_set_text(ui.confirm.primary_label, BT(BT_CONFIRM_ALLOW));
-    kit_prompt_primary(ui.confirm.primary, ui.confirm.primary_label, C_ACCENT);
-    buddy_alert_scene_set(ui.confirm.scene, firmware ? BUDDY_ALERT_SCENE_FIRMWARE : BUDDY_ALERT_SCENE_WIFI, BUDDY_COLOR_ACCENT, NULL);
-    lv_obj_set_width(ui.confirm.countdown, lv_obj_get_width(ui.confirm.track));
-    kit_prompt_layout(&ui.confirm, true);
-    show_overlay(ui.confirm.page);
-}
-
-/* The carrying crab walks along the track as the image arrives; the percentage and the
- * stage sit under it. The 320 x 240 screen drops the eyebrow and uses the original-size crab. */
-static void create_install_page(void)
-{
-    const int width = BOARD_DISPLAY_WIDTH, height = BOARD_DISPLAY_HEIGHT;
-    const bool wide = width >= 800, compact = height < 300;
-    const int margin = wide ? 32 : compact ? 12 : 24;
-    ui.install_page = kit_box(ui.screen, 0, 0, width, height);
-    lv_obj_add_flag(ui.install_page, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_bg_color(ui.install_page, kit_color(C_BG), 0);
-    lv_obj_set_style_bg_opa(ui.install_page, LV_OPA_COVER, 0);
-    const lv_font_t *small = compact ? &buddy_language_font_14 : &buddy_language_font_16;
-    const lv_font_t *title_font = wide ? &buddy_language_font_32 : compact ? &buddy_language_font_20 : &buddy_language_font_24;
-    if (!compact) kit_text(ui.install_page, BT(BT_FIRMWARE_UPDATE), margin, margin, width / 2, small, C_ACCENT);
-    const int title_y = compact ? margin : margin + lv_font_get_line_height(small) + 6;
-    ui.install_version = kit_text(ui.install_page, "", width / 2, compact ? title_y + (lv_font_get_line_height(title_font) - lv_font_get_line_height(small)) / 2 : margin,
-                              width / 2 - margin, small, C_MUTED);
-    lv_obj_set_style_text_align(ui.install_version, LV_TEXT_ALIGN_RIGHT, 0);
-    ui.install_title = kit_text(ui.install_page, "", margin, title_y, width - margin * 2 - (compact ? 64 : 0), title_font, C_TEXT);
-    const int track_w = width - margin * 2 - (wide ? 96 : 0), track_h = buddy_theme.track_h * (compact ? 2 : 3);
-    const int track_x = (width - track_w) / 2, track_y = wide ? 250 : compact ? 112 : 244;
-    ui.install_crab = !buddy_theme_has_mascot() ? 0 : compact ? 48 : 96;
-    ui.install_track = kit_box(ui.install_page, track_x, track_y, track_w, track_h);
-    lv_obj_set_style_bg_color(ui.install_track, kit_color(C_RULE), 0);
-    lv_obj_set_style_bg_opa(ui.install_track, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(ui.install_track, buddy_theme_round(LV_RADIUS_CIRCLE), 0);
-    ui.install_fill = kit_box(ui.install_track, 0, 0, 0, track_h);
-    lv_obj_set_style_bg_opa(ui.install_fill, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(ui.install_fill, buddy_theme_round(LV_RADIUS_CIRCLE), 0);
-    if (ui.install_crab) {
-        ui.install_mascot = lv_img_create(ui.install_page);
-        lv_img_set_antialias(ui.install_mascot, false);
-        lv_obj_set_size(ui.install_mascot, ui.install_crab, ui.install_crab);
-        lv_obj_clear_flag(ui.install_mascot, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_y(ui.install_mascot, track_y - ui.install_crab + ui.install_crab / 16);
-    }
-    const lv_font_t *percent_font = compact ? &buddy_language_font_24 : &buddy_language_font_48;
-    const int percent_y = track_y + track_h + (compact ? 6 : 18);
-    ui.install_percent = kit_text(ui.install_page, "", margin, percent_y, width - margin * 2, percent_font, C_TEXT);
-    buddy_theme_numerals(ui.install_percent);
-    lv_obj_set_style_text_align(ui.install_percent, LV_TEXT_ALIGN_CENTER, 0);
-    const lv_font_t *stage_font = compact ? &buddy_language_font_14 : &buddy_language_font_20;
-    ui.install_stage_label = kit_text(ui.install_page, "", margin, percent_y + lv_font_get_line_height(percent_font) + 2,
-                                  width - margin * 2, stage_font, C_MUTED);
-    lv_obj_set_style_text_align(ui.install_stage_label, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_long_mode(ui.install_stage_label, LV_LABEL_LONG_WRAP);
-    /* Positions read back only after a layout pass; before it every label reports y = 0. */
-    lv_obj_update_layout(ui.install_page);
-    ui.install_stage_y = lv_obj_get_y(ui.install_stage_label);
-    /* The small screen wraps the note onto two lines right under the stage. */
-    const int stage_bottom = percent_y + lv_font_get_line_height(percent_font) + 2 + lv_font_get_line_height(stage_font);
-    ui.install_note = kit_text(ui.install_page, BT(BT_KEEP_CLAWPAL_POWERED), margin,
-                           compact ? stage_bottom + 6 : height - margin - lv_font_get_line_height(small), width - margin * 2, small, C_MUTED);
-    lv_label_set_long_mode(ui.install_note, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_align(ui.install_note, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_add_flag(ui.install_page, LV_OBJ_FLAG_HIDDEN);
-    if (!ui.overlay_timer) ui.overlay_timer = lv_timer_create(confirm_tick, 1000, NULL);
-    buddy_theme_type(ui.install_page);
-    buddy_theme_heading(ui.install_title);
-}
-
-void buddy_ui_set_install(buddy_install_stage_t stage, uint32_t received, uint32_t total)
-{
-    if (!ui.screen) return;
-    if (stage == BUDDY_INSTALL_NONE) {
-        ui.install_stage = BUDDY_INSTALL_NONE;
-        if (ui.install_page) kit_visible(ui.install_page, false);
-        refresh_display_power();
-        return;
-    }
-    if (!ui.install_page) create_install_page();
-    bool shown = ui.install_stage != BUDDY_INSTALL_NONE;
-    ui.install_stage = stage;
-    ui.install_tick = lv_tick_get();
-    bool failed = stage == BUDDY_INSTALL_FAILED;
-    uint32_t percent = stage == BUDDY_INSTALL_CHECKING || stage == BUDDY_INSTALL_RESTARTING ? 100 :
-                       total ? (uint32_t)((uint64_t)received * 100 / total) : 0;
-    if (percent > 100) percent = 100;
-    const int track_w = lv_obj_get_width(ui.install_track);
-    lv_obj_set_width(ui.install_fill, LV_MAX(lv_obj_get_height(ui.install_track), track_w * (int)percent / 100));
-    lv_obj_set_style_bg_color(ui.install_fill, kit_color(failed ? C_WARNING : C_ACCENT), 0);
-    if (ui.install_mascot) lv_obj_set_x(ui.install_mascot, lv_obj_get_x(ui.install_track) + (track_w - ui.install_crab) * (int)percent / 100);
-    char buffer[16];
-    snprintf(buffer, sizeof(buffer), "%lu%%", (unsigned long)percent);
-    kit_set_label(ui.install_percent, buffer);
-    kit_set_label(ui.install_title, BT(failed ? BT_UPDATE_STOPPED : BT_INSTALLING_UPDATE));
-    kit_set_label(ui.install_stage_label, BT(failed ? BT_UPDATE_FAILED_CURRENT_KEPT : stage == BUDDY_INSTALL_CHECKING ? BT_CHECKING_THE_SIGNATURE :
-        stage == BUDDY_INSTALL_RESTARTING ? BT_RESTARTING_INTO_THE_NEW_VERSION : BT_RECEIVING_THE_UPDATE));
-    lv_obj_set_style_text_color(ui.install_stage_label, kit_color(failed ? C_WARNING : C_MUTED), 0);
-    kit_set_label(ui.install_version, ui.install_detail);
-    kit_visible(ui.install_note, !failed);
-    kit_visible(ui.install_percent, !failed);
-    /* A failure has no percentage; its explanation takes that space and may wrap. */
-    lv_obj_set_y(ui.install_stage_label, failed ? lv_obj_get_y(ui.install_percent) : ui.install_stage_y);
-    if (!shown) show_overlay(ui.install_page);
-    else refresh_display_power();
 }
 
 void buddy_ui_set_music_control_callback(buddy_music_control_callback_t callback)
@@ -1360,7 +1125,6 @@ void buddy_ui_shell_state(buddy_ui_shell_state_t *state)
         .auto_open_apps = ui.have_stats && ui.stats.auto_open_apps,
         .last_stats_age_ms = ui.screen ? lv_tick_elaps(ui.last_stats_tick) : 0,
         .pc_away = ui.pc_away,
-        .install_stage = ui.install_stage,
     };
 }
 
@@ -1368,7 +1132,7 @@ void buddy_ui_refresh_status(void) { refresh_app_cards(); }
 
 void buddy_ui_refresh_footer(void) { refresh_footer(); }
 
-/* App alerts: the newest showing at each urgency, stacked by urgency under approvals and installs. */
+/* App alerts: the newest showing at each urgency, stacked by urgency. */
 void buddy_ui_alert_shown(lv_obj_t *page, unsigned urgency, buddy_mascot_state_t mascot)
 {
     unsigned i = 0;

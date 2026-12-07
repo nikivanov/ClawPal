@@ -6,8 +6,10 @@ raw=subprocess.check_output(['git','ls-files','--cached','--others','--exclude-s
 files=sorted(set(p.decode('utf-8') for p in raw.split(b'\0') if p));fail=[]
 # Deliberate publication boundary: local side projects must never pass merely
 # because they contain no recognizable secret. Review additions to this list.
-publish_dirs={'.devcontainer','.github','linux','assets','boards','companion','docs','firmware','languages','LICENSES','payload','plugins','scripts','shortcuts','tests','themes','vendor'}
-publish_files={'.gitattributes','.gitignore','AUTHORS.md','CONTRIBUTING.md','LICENSE','NOTICE','README.md','THIRD_PARTY_NOTICES.md','TRADEMARKS.md','global.json'}
+publish_dirs={'.devcontainer','.github','linux','assets','docs','firmware','languages','LICENSES','plugins','scripts','shortcuts','tests','themes','vendor'}
+publish_files={'.gitattributes','.gitignore','AUTHORS.md','CONTRIBUTING.md','LICENSE','NOTICE','README.md','THIRD_PARTY_NOTICES.md','TRADEMARKS.md','TODO.md',
+ # The owner's own models and their script, kept in the repository on purpose.
+ 'case.stl','HSW_m3Sorter40.py','HSW_m3Sorter40_bottom.stl','HSW_m3Sorter40_top.stl','HSW_m3Sorter_bottom.stl','HSW_m3Sorter_top.stl'}
 
 # Upstream LVGL bundles demo fonts whose licenses forbid redistribution. ClawPal
 # never uses them; keep them out when the vendored copy is refreshed.

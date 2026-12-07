@@ -394,7 +394,7 @@ static bool music_control(const char *action, uint32_t value)
     music_last_value = value;
     return true;
 }
-/* The companion answers by advancing control_id, as Connection.cs does. */
+/* The PC answers by advancing control_id. */
 static void music_reply(void)
 {
     ++stats.music.control_id;
@@ -523,7 +523,7 @@ static void boot(const uint8_t *order, unsigned count)
     buddy_ui_set_music_control_callback(music_control);
     buddy_ui_set_weather(&weather);
     update_clock();
-    buddy_ui_set_connection(BUDDY_WIFI_READY, "Home Wi-Fi", "192.168.1.40", "");
+    buddy_ui_set_connection(BUDDY_PC_OFFLINE, "Home Wi-Fi", "192.168.1.40", "");
     step(1200);
     buddy_ui_set_connection(BUDDY_PC_CONNECTED, "Home Wi-Fi", "192.168.1.40", "");
     /* Fill the 60-second CPU history and let the boot splash finish. */
@@ -587,8 +587,6 @@ static void drag_slider(lv_obj_t *slider,int from,int to){
     for(int s=1;s<=10;++s){touch_x=x0+(x1-x0)*s/10;wait_ms(16);}
     touch_state=LV_INDEV_STATE_RELEASED;wait_ms(20);live(180);
 }
-static int confirm_answers;static buddy_confirm_action_t confirm_last;static bool confirm_approved;
-static void confirm_result(buddy_confirm_action_t action,bool approved){++confirm_answers;confirm_last=action;confirm_approved=approved;}
 static void scroll_page(void){
     touch_x=W/2;touch_y=H-62;touch_state=LV_INDEV_STATE_PRESSED;step(60);
     for(int y=H-62;y>30;y-=6){touch_y=y;step(12);}touch_state=LV_INDEV_STATE_RELEASED;step(600);
@@ -677,7 +675,7 @@ static void monitor_reading(float cpu,float cpu_t,float gpu,float gpu_t,float me
     buddy_ui_update_stats(&fixed);
 }
 /* ---------- The Pins app (run with `clawpal_sim <dir> <theme> - pins`) ---------- */
-/* Fictional pictures drawn by make-pin-pictures.ps1, read from beside this file. */
+/* Fictional pictures, committed in pins/ beside this file. */
 static uint8_t *pin_jpeg(const char *name, size_t *size)
 {
     const char *file = __FILE__, *slash = strrchr(file, '/'), *back = strrchr(file, '\\');
@@ -1124,26 +1122,6 @@ int main(int argc,char **argv){
     lv_obj_t *tile=find_label(lv_scr_act(),BT(BT_WEATHER));if(!tile)return 51;lv_obj_scroll_to_view_recursive(tile,LV_ANIM_OFF);live(100);
     tap_label(BT(BT_WEATHER));live(400);if(buddy_ui_get_state().menu_open||buddy_ui_get_state().active_app!=BUDDY_APP_WEATHER)return 52;
     buddy_ui_select_app(BUDDY_APP_HOME);live(600);
-    // Remote firmware and Wi-Fi changes wait for a tap on the display; silence counts as a denial.
-    buddy_ui_set_confirm_callback(confirm_result);
-    buddy_ui_request_confirmation(BUDDY_CONFIRM_FIRMWARE,"0.10.2");live(300);buddy_ui_request_confirmation(BUDDY_CONFIRM_FIRMWARE,"0.10.2");live(300);
-    if(!find_label(lv_scr_act(),BT(BT_CONFIRM_FIRMWARE_TITLE))||confirm_answers)return 8;save_frame("confirm-firmware");
-    tap_overlay_label(BT(BT_CONFIRM_ALLOW));if(confirm_answers!=1||confirm_last!=BUDDY_CONFIRM_FIRMWARE||!confirm_approved)return 9;
-    if(find_label(lv_scr_act(),BT(BT_CONFIRM_FIRMWARE_TITLE)))return 10;
-    // The approved update shows the carrying crab walking the track, then the check and restart.
-    buddy_ui_set_install(BUDDY_INSTALL_RECEIVING,0,2232320);live(300);
-    if(buddy_ui_get_state().install_stage!=BUDDY_INSTALL_RECEIVING||!find_label(lv_scr_act(),BT(BT_INSTALLING_UPDATE))||!find_label(lv_scr_act(),"0.10.2"))return 13;
-    buddy_ui_set_install(BUDDY_INSTALL_RECEIVING,1004544,2232320);live(300);if(!find_label(lv_scr_act(),"45%"))return 14;save_frame("install-progress");
-    buddy_ui_set_install(BUDDY_INSTALL_CHECKING,2232320,2232320);live(300);save_frame("install-checking");
-    // A failed install explains itself, then gets out of the way; the old firmware keeps running.
-    buddy_ui_set_install(BUDDY_INSTALL_FAILED,2232320,2232320);live(300);if(!find_label(lv_scr_act(),BT(BT_UPDATE_STOPPED)))return 15;save_frame("install-failed");
-    live(13000);if(buddy_ui_get_state().install_stage!=BUDDY_INSTALL_NONE||find_label(lv_scr_act(),BT(BT_UPDATE_STOPPED)))return 16;
-    buddy_ui_set_install(BUDDY_INSTALL_RESTARTING,2232320,2232320);live(300);save_frame("install-restarting");
-    buddy_ui_set_install(BUDDY_INSTALL_NONE,0,0);live(200);if(find_label(lv_scr_act(),BT(BT_INSTALLING_UPDATE)))return 17;
-    buddy_ui_request_confirmation(BUDDY_CONFIRM_WIFI,"Home Wi-Fi 5G");live(300);save_frame("confirm-wifi");
-    tap_overlay_label(BT(BT_CONFIRM_DENY));if(confirm_answers!=2||confirm_last!=BUDDY_CONFIRM_WIFI||confirm_approved)return 11;
-    buddy_ui_request_confirmation(BUDDY_CONFIRM_WIFI,"Home Wi-Fi 5G");wait_ms(61000);
-    if(confirm_answers!=3||confirm_approved||find_label(lv_scr_act(),BT(BT_CONFIRM_WIFI_TITLE)))return 12;
     // A new waiting task alerts again; Not now closes it without asking the PC for anything.
     stats.claude.activity.items[1]=(buddy_codex_task_t){ "Ship the release", "clawpal", "waiting", 5 };send_stats();live(400);
     if(!buddy_ui_get_state().needs_you)return 43;music_last_action[0]=0;
@@ -1156,7 +1134,7 @@ int main(int argc,char **argv){
     buddy_ui_set_connection(BUDDY_PC_OFFLINE,"Home Wi-Fi","192.168.1.40","");wait_ms(61000);update_clock();
     if(buddy_ui_get_state().active_app!=BUDDY_APP_CLOCK)return 7;
     // A new look fades every surface out under a short note before the restart.
-    if(!buddy_ui_restart_safe())return 48;buddy_ui_begin_restart();live(BUDDY_UI_RESTART_FADE_MS+100);
+    buddy_ui_begin_restart();live(BUDDY_UI_RESTART_FADE_MS+100);
     if(!find_label(lv_layer_top(),BT(BT_APPLYING_YOUR_NEW_LOOK)))return 49;save_frame("restart");
-    printf("PASS %dx%d: all apps, footer navigation, remote-change confirmation, install progress, needs-you alert, album cover, away and offline fallback\n",W,H);return 0;
+    printf("PASS %dx%d: all apps, footer navigation, needs-you alert, album cover, away and offline fallback\n",W,H);return 0;
 }

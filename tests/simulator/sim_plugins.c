@@ -161,9 +161,7 @@ bool bp_store_erase(unsigned slot, const char *key)
 
 bool bp_network_up(void)
 {
-    if (sim.wifi_off) return false;
-    buddy_connection_state_t state = buddy_ui_env()->connection;
-    return state == BUDDY_WIFI_READY || state == BUDDY_PC_CONNECTED || state == BUDDY_PC_OFFLINE;
+    return !sim.wifi_off;
 }
 
 /* The reply arrives on the next LVGL timer pass, as a real one would after the request: the

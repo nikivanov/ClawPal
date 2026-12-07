@@ -5,9 +5,9 @@
     python scripts/new-app.py --remove hello         # takes it all out again
 
 The example app shows a line and a number the PC sends under the app's key: "Hello from DESK"
-and how many minutes the PC has been on. It has a layout for every screen size and look, a
-switch on the PC's Settings > Apps, English and Polish strings, a simulator scene and host
-checks. docs/ADDING-AN-APP.md walks through every file this writes; change them from there.
+and how many minutes the PC has been on. It has a layout for every look, English and Polish
+strings, a simulator scene and host checks; the Linux host (linux/clawpal_linux) is where the PC's
+side goes. docs/ADDING-AN-APP.md walks through every file this writes; change them from there.
 """
 import argparse
 import json
@@ -27,7 +27,7 @@ TAKEN = {"type", "v", "seq", "hostname", "timestamp", "cpu", "gpu", "memory", "n
 def files(key):
     """Every file the app owns, relative to the repository."""
     return [f"firmware/main/apps/{key}/buddy_{key}_app.c", f"firmware/main/apps/{key}/buddy_{key}_telemetry.c",
-            f"companion/Apps/{pascal(key)}App.cs", f"tests/simulator/scenes/{key}.c", f"tests/firmware_host/apps/{key}.c"]
+            f"tests/simulator/scenes/{key}.c", f"tests/firmware_host/apps/{key}.c"]
 
 
 def pascal(key):
@@ -74,14 +74,10 @@ def strings(key, name):
     return {
         "en": {"display": {f"app_{key}_name": name, f"app_{key}_description": "A line and a number from your PC",
                            f"app_{key}_waiting": "Waiting for your PC", f"app_{key}_caption": "minutes your PC has been on",
-                           f"app_{key}_greeting": "Hello"},
-               "companion": {f"app_{key}_name": name, f"app_{key}_description": "An example app: a line and a number from this PC.",
-                             f"app_{key}_option": "Say this PC's name"}},
+                           f"app_{key}_greeting": "Hello"}},
         "pl": {"display": {f"app_{key}_name": name, f"app_{key}_description": "Tekst i liczba z komputera",
                            f"app_{key}_waiting": "Czekam na komputer", f"app_{key}_caption": "minut od włączenia komputera",
-                           f"app_{key}_greeting": "Cześć"},
-               "companion": {f"app_{key}_name": name, f"app_{key}_description": "Przykładowa aplikacja: tekst i liczba z tego komputera.",
-                             f"app_{key}_option": "Podawaj nazwę tego komputera"}},
+                           f"app_{key}_greeting": "Cześć"}},
     }, upper
 
 
@@ -104,8 +100,8 @@ def fill(template, key, name, number):
             .replace("@CLASS@", pascal(key)).replace("@ID@", str(number)))
 
 
-APP_C = r'''/* @NAME@: a line and a number from the PC, made by scripts/new-app.py. The PC's module is
- * companion/Apps/@CLASS@App.cs; it sends {"@KEY@":{"text":...,"count":...}} with every frame and
+APP_C = r'''/* @NAME@: a line and a number from the PC, made by scripts/new-app.py. The PC sends
+ * {"@KEY@":{"text":...,"count":...}} with every frame (the Linux host's pc.stats, linux/clawpal_linux) and
  * buddy_@KEY@_telemetry.c reads it into stats->@KEY@. docs/ADDING-AN-APP.md explains each part. */
 #include "buddy_app.h"
 #include "buddy_ui_kit.h"
@@ -235,45 +231,6 @@ typedef struct {
 
 '''
 
-MODULE_CS = r'''namespace ClawPal.Companion;
-
-/* @NAME@: a line and a number from this PC, made by scripts/new-app.py. Telemetry sends them under
-   the app's key; the display's apps/@KEY@/ shows them. docs/ADDING-AN-APP.md explains each part. */
-internal sealed class @CLASS@App : DisplayApp
-{
-    public override string Key => "@KEY@";
-    public override string Name => L.Text("app_@KEY@_name");
-    public override string Description => L.Text("app_@KEY@_description");
-    internal override string PreviewTitle => Name;
-    internal override string PreviewNote(DeviceSettings settings) => L.DisplayText(settings.Language, "app_@KEY@_description");
-    /* A speech bubble, like the display's icon. */
-    internal override void DrawIcon(Graphics g, RectangleF r, Pen pen, Color ink)
-    {
-        float x = r.X, y = r.Y, w = r.Width, h = r.Height;
-        using (var bubble = ClawTheme.Round(new RectangleF(x + w * .14f, y + h * .18f, w * .72f, h * .5f), w * .14f)) g.DrawPath(pen, bubble);
-        g.DrawLines(pen, [new PointF(x + w * .34f, y + h * .68f), new PointF(x + w * .28f, y + h * .86f), new PointF(x + w * .5f, y + h * .68f)]);
-    }
-
-    private sealed record Section(string Text, long Count);
-    /* Sent about once a second while the app is on: the greeting in the display's language and
-       the minutes since Windows started. */
-    internal override object? Telemetry(Configuration config)
-    {
-        string greeting = L.DisplayText(config.DisplaySettings?.Language ?? "en", "app_@KEY@_greeting");
-        string text = SaysName(config) ? $"{greeting} from {Environment.MachineName}" : greeting;
-        return new Section(text.Length > 40 ? text[..40] : text, Environment.TickCount64 / 60000);
-    }
-
-    private bool SaysName(Configuration config) => Setting(config, "name", "on") == "on";
-    /* Settings > Apps: one switch under the app's own, saved with the rest when the user saves. */
-    internal override void Options(AppOptions o)
-    {
-        bool on = o.Value("@KEY@.name", SaysName(o.Config));
-        o.Add(AppOptions.Switch(L.Text("app_@KEY@_option"), on, value => o.Change("@KEY@.name", value, (c, v) => SetSetting(c, "name", v ? "on" : "off"))));
-    }
-}
-'''
-
 SCENE_C = r'''/* The @NAME@ app in the simulator: it waits for the PC, then shows the PC's line and number.
  * Run it with `clawpal_sim.exe <dir> <look> - app @KEY@` (sim_scene.h). */
 #include "sim_scene.h"
@@ -333,11 +290,10 @@ def add(key, name):
     if key.startswith("p_"):
         sys.exit("keys starting with p_ belong to plugins (docs/PLUGINS.md)")
     model = read("firmware/main/include/buddy_model.h")
-    if key in TAKEN or (MAIN / "apps" / key).exists() or re.search(rf"\b{key}\b", model.split("} buddy_stats_t;")[0][-3000:]) or \
-            f'"{key}"' in read("companion/Apps/DisplayApps.cs") + "".join(p.read_text(encoding="utf-8") for p in (ROOT / "companion" / "Apps").glob("*.cs")):
+    if key in TAKEN or (MAIN / "apps" / key).exists() or re.search(rf"\b{key}\b", model.split("} buddy_stats_t;")[0][-3000:]):
         sys.exit(f"'{key}' is taken already; pick another key")
     number = free_id()
-    for path, template in zip(files(key), [APP_C, TELEMETRY_C, MODULE_CS, SCENE_C, HOST_TEST_C]):
+    for path, template in zip(files(key), [APP_C, TELEMETRY_C, SCENE_C, HOST_TEST_C]):
         write(path, fill(template, key, name, number))
     insert_before("firmware/main/include/buddy_model.h", "/* new-app.py adds app data types above this line */", fill(MODEL_TYPE, key, name, number))
     insert_before("firmware/main/include/buddy_model.h", "    /* new-app.py adds app data above this line */", f"    buddy_{key}_t {key};\n")
@@ -347,10 +303,6 @@ def add(key, name):
                   f"bool buddy_{key}_telemetry(const cJSON *section, buddy_stats_t *stats);\n")
     insert_before("firmware/main/network/buddy_telemetry_sections.c", "    /* new-app.py adds sections above this line */",
                   f'    {{ "{key}", buddy_{key}_telemetry }}, /* apps/{key} */\n')
-    insert_before("companion/Apps/DisplayApps.cs", "    /* new-app.py adds apps above this line, and to the end of All. */",
-                  f"    public static readonly DisplayApp {pascal(key)} = new {pascal(key)}App();\n")
-    apps = read("companion/Apps/DisplayApps.cs")
-    write("companion/Apps/DisplayApps.cs", re.sub(r"(public static DisplayApp\[\] All => \[[^\]]*)\];", rf"\1, {pascal(key)}];", apps, count=1))
     edit_languages(key, name, True)
     # The firmware build finds app folders when it configures; touching its list makes it look again.
     (MAIN / "CMakeLists.txt").touch()
@@ -372,8 +324,6 @@ def remove(key):
     drop_lines("firmware/main/include/buddy_model.h", f"    buddy_{key}_t {key};")
     drop_lines("firmware/main/ui/buddy_apps.c", f"buddy_{key}_app")
     drop_lines("firmware/main/network/buddy_telemetry_sections.c", f"buddy_{key}_telemetry")
-    drop_lines("companion/Apps/DisplayApps.cs", f"new {pascal(key)}App()")
-    write("companion/Apps/DisplayApps.cs", read("companion/Apps/DisplayApps.cs").replace(f", {pascal(key)}];", "];"))
     edit_languages(key, "", False)
     (MAIN / "CMakeLists.txt").touch()
     print(f"Removed the app '{key}'.")
@@ -382,7 +332,7 @@ def remove(key):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("key", help="the app's key: settings, telemetry and the PC app name it by this")
-    parser.add_argument("--name", help="the app's name on the display and the PC (default: from the key)")
+    parser.add_argument("--name", help="the app's name on the display (default: from the key)")
     parser.add_argument("--remove", action="store_true", help="take the app out again")
     args = parser.parse_args()
     if args.remove: remove(args.key)

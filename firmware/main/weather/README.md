@@ -11,7 +11,7 @@ is the source unit; optional Fahrenheit conversion is applied only while drawing
 Sunny, cloudy, rainy and cloudless-night conditions use their matching crab sheets;
 unmatched conditions use idle. The UI thread does not perform network requests.
 
-Attribution and transformation notices are in the display About page, companion
-About and THIRD_PARTY_NOTICES.md. Data: https://open-meteo.com/, CC BY 4.0;
+Attribution and transformation notices are in the display About page and
+THIRD_PARTY_NOTICES.md. Data: https://open-meteo.com/, CC BY 4.0;
 geocoding: GeoNames via Open-Meteo. Hosted API terms apply separately.
 Authenticated /health exposes cache availability and freshness for diagnostics.

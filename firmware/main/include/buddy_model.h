@@ -3,32 +3,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* The PC's link over USB: reporting (connected) or not. */
 typedef enum {
-    BUDDY_WIFI_CONNECTING,
-    BUDDY_WIFI_READY,
     BUDDY_PC_CONNECTED,
     BUDDY_PC_OFFLINE,
-    BUDDY_PROVISIONING,
 } buddy_connection_state_t;
-
-/* Remote changes that need approval on the touch screen before they are accepted. */
-typedef enum {
-    BUDDY_CONFIRM_NONE,
-    BUDDY_CONFIRM_FIRMWARE,
-    BUDDY_CONFIRM_WIFI,
-} buddy_confirm_action_t;
-
-/* What a confirmation is about: the new firmware version or Wi-Fi network name, or empty. */
-#define BUDDY_CONFIRM_DETAIL_SIZE 40
-
-/* Progress of a Wi-Fi firmware install, shown full screen while it runs. */
-typedef enum {
-    BUDDY_INSTALL_NONE,
-    BUDDY_INSTALL_RECEIVING,
-    BUDDY_INSTALL_CHECKING,
-    BUDDY_INSTALL_RESTARTING,
-    BUDDY_INSTALL_FAILED,
-} buddy_install_stage_t;
 
 /* What the PC says about the current song's synced lyrics (telemetry music.lyrics). */
 typedef enum {

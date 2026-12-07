@@ -21,7 +21,6 @@ typedef enum {
 } buddy_app_t;
 
 typedef bool (*buddy_music_control_callback_t)(const char *action, uint32_t value);
-typedef void (*buddy_confirm_callback_t)(buddy_confirm_action_t action, bool approved);
 
 typedef struct {
     uint32_t active_app;
@@ -64,7 +63,6 @@ typedef struct {
     float game_fps;
     uint32_t pc_away;
     uint32_t needs_you;
-    uint32_t install_stage;
     /* The Printer app: whether it opened by itself, and the print alert on screen (a buddy_print_alert_t). */
     uint32_t printer_automatic;
     uint32_t printer_alert;
@@ -81,12 +79,6 @@ void buddy_ui_set_clock(const char *time_text, const char *date_text, bool night
 void buddy_ui_set_weather(const buddy_weather_t *weather);
 /* Callback must queue immediately; true means queued, not playback confirmed. */
 void buddy_ui_set_music_control_callback(buddy_music_control_callback_t callback);
-/* Shows an Allow/Deny prompt over every app; repeated requests for the same action are ignored.
- * The callback receives the answer, or a denial when the prompt times out. */
-void buddy_ui_set_confirm_callback(buddy_confirm_callback_t callback);
-void buddy_ui_request_confirmation(buddy_confirm_action_t action, const char *detail);
-/* Full-screen install progress with the carrying crab; NONE hides it. A failure hides itself. */
-void buddy_ui_set_install(buddy_install_stage_t stage, uint32_t received, uint32_t total);
 
 /* Takes ownership of a heap buffer of size x size RGB565 little-endian pixels; the music
  * page shows it while telemetry's music art_id equals `id`. */
@@ -95,9 +87,7 @@ void buddy_ui_set_album_art(uint32_t id, uint16_t size, uint8_t *pixels);
  * Lyrics view shows them while telemetry's music.lyrics id equals theirs. */
 void buddy_ui_set_lyrics(buddy_lyrics_t *lyrics);
 
-/* A new look is applied by restarting: true when no approval or install is on screen. */
-bool buddy_ui_restart_safe(void);
-/* Fades every surface out under a short note before the caller restarts. */
+/* A new look is applied by restarting. Fades every surface out under a short note before the caller restarts. */
 #define BUDDY_UI_RESTART_FADE_MS 400
 void buddy_ui_begin_restart(void);
 

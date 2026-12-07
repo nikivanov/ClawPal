@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Claude Code's side of the Claude app: what its hooks and status line run. A port of
-companion/ClaudeBridge.cs and ClaudeContract.Observe.
+the Windows companion's ClaudeBridge.cs and ClaudeContract.Observe (since removed).
 
 Claude Code runs this, with its hook or status-line JSON on stdin:
     python3 .../claude_bridge.py --claude-event        (every hook event)

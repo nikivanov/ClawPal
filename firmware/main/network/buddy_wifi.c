@@ -16,9 +16,6 @@
 #include "freertos/task.h"
 #include "nvs.h"
 
-#ifndef CLAWPAL_USB_LINK
-#define CLAWPAL_USB_LINK 0
-#endif
 
 static const char *TAG = "buddy_wifi";
 /* A join that has no address by then has failed. */
@@ -44,8 +41,6 @@ static struct {
 
 static void lock(void) { xSemaphoreTake(wf.lock, portMAX_DELAY); }
 static void unlock(void) { xSemaphoreGive(wf.lock); }
-
-bool buddy_wifi_supported(void) { return CLAWPAL_USB_LINK; }
 
 bool buddy_wifi_password_valid(const char *password)
 {
@@ -267,7 +262,6 @@ static void on_event(void *argument, esp_event_base_t base, int32_t id, void *da
 
 int buddy_wifi_start(void)
 {
-    if (!CLAWPAL_USB_LINK) return ESP_ERR_NOT_SUPPORTED;
     if (wf.lock) return ESP_ERR_INVALID_STATE;
     wf.lock = xSemaphoreCreateMutex();
     if (!wf.lock) return ESP_ERR_NO_MEM;

@@ -9,7 +9,7 @@ extern "C" {
 
 #include "board_profile.h"
 
-/** Initialize the exact Waveshare ESP32-S3-Touch-LCD-4.3B RGB display,
+/** Initialize the Waveshare ESP32-S3-Touch-LCD-4.3 RGB display,
  * GT911 touch controller, CH422G backlight and LVGL 8.4 task.
  * Call once after boot, before using LVGL. */
 esp_err_t board_init(void);

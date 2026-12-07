@@ -1,4 +1,4 @@
-"""Write the display's look over USB, the way the Windows USB installer does (companion/Installer.cs).
+"""Write the display's look over USB.
 
 Builds a fresh NVS settings partition holding plain `theme` and `accent` values in the "buddy"
 namespace and flashes it with esptool. The firmware reads the look when no saved settings

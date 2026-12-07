@@ -20,8 +20,5 @@ done
 linux/.venv/bin/pip install --quiet --upgrade pip
 linux/.venv/bin/pip install --quiet -e linux
 
-# Restore the cross-platform protocol tests (net8.0) so the C# tooling is ready.
-dotnet restore companion/tests/ClawPal.Protocol.Tests.csproj
-
 echo
-echo "ClawPal dev container ready: dotnet $(dotnet --version), $(idf.py --version 2>/dev/null)"
+echo "ClawPal dev container ready: $(idf.py --version 2>/dev/null)"

@@ -1,6 +1,5 @@
 #include "buddy_usb_link.h"
 
-#if CLAWPAL_USB_LINK
 
 #include <errno.h>
 #include <stdlib.h>
@@ -297,12 +296,3 @@ esp_err_t buddy_usb_link_start(uint16_t tcp_port)
     return ESP_OK;
 }
 
-#else
-
-esp_err_t buddy_usb_link_start(uint16_t tcp_port)
-{
-    (void)tcp_port;
-    return ESP_ERR_NOT_SUPPORTED;
-}
-
-#endif

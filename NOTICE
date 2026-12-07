@@ -4,11 +4,17 @@ Copyright (c) 2026 MinimalPulse and contributors.
 Official project: https://github.com/Kaayoos/clawpal
 
 Original ClawPal code, documentation and original crab artwork are licensed
-under GNU GPL version 3 only. Additional platform linking permissions are in
-LICENSES/ESP-IDF-exception.txt (firmware) and LICENSES/Windows-SDK-exception.txt
-(companion). Plugins built against the plugin SDK may use any licence under
-LICENSES/Plugin-exception.txt. Third-party material retains its own licenses.
-See LICENSE, THIRD_PARTY_NOTICES.md and TRADEMARKS.md.
+under GNU GPL version 3 only. An additional platform linking permission for the
+firmware is in LICENSES/ESP-IDF-exception.txt. Plugins built against the plugin
+SDK may use any licence under LICENSES/Plugin-exception.txt. Third-party material
+retains its own licenses. See LICENSE, THIRD_PARTY_NOTICES.md and TRADEMARKS.md.
+
+This copy is a modified, independently maintained fork, not an official ClawPal
+release. Its changes: the Windows companion is replaced by a Linux host (linux/),
+the display talks to the PC over USB only, without pairing or request signing,
+the firmware supports one board (Waveshare ESP32-S3-Touch-LCD-4.3), and the
+Windows installer, release, update and signing tooling is removed. The Git
+history records each change.
 
 This program comes with ABSOLUTELY NO WARRANTY, to the extent permitted by law.
 You may redistribute and modify it under the applicable licenses.

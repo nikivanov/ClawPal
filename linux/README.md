@@ -1,22 +1,21 @@
 # ClawPal Linux host
 
-Feeds the display over its USB port instead of Wi-Fi. USB is only a transport: the display runs the
-same HTTP server and `pc.stats` WebSocket as with the Windows companion, minus the pairing token and
-request signing (whoever holds the USB port could flash the display anyway; see "Over USB" in
-[docs/PROTOCOL.md](../docs/PROTOCOL.md)), and this process reaches them through a small multiplexing tunnel (`clawpal_linux/usb_link.py` here,
-`firmware/main/network/buddy_usb_link.c` on the display). So far it sends PC Monitor readings
-(CPU, GPU, memory and network), and keeps the display's clock in this PC's time zone and 12/24-hour
-format (`clawpal_linux/clock.py`, from `/etc/localtime` or `$TZ`, and the `LC_TIME`/`LANG` locale),
-checked on connecting and once a minute after that.
+Feeds the display over its USB port. USB is only a transport: the display runs an HTTP server and a `pc.stats`
+WebSocket, with no pairing or request signing (whoever holds the USB port could flash the display anyway; see
+[docs/PROTOCOL.md](../docs/PROTOCOL.md#the-usb-link)), and this process reaches them through a small multiplexing
+tunnel (`clawpal_linux/usb_link.py` here, `firmware/main/network/buddy_usb_link.c` on the display). It sends PC
+Monitor readings (CPU, GPU, memory and network), media, Claude Code and printers, and keeps the display's clock in
+this PC's time zone and 12/24-hour format (`clawpal_linux/clock.py`, from `/etc/localtime` or `$TZ`, and the
+`LC_TIME`/`LANG` locale), checked on connecting and once a minute after that.
 
 ## Setup
 
-Flash firmware built with `--usb-link`, optionally choose its look, then start the host:
+Flash the firmware, optionally choose its look, then start the host:
 
 ```sh
-python scripts/build-firmware.py --board <exact-id> --usb-link --flash /dev/ttyACM0   # add --waveshare-4.3 for that board
-python scripts/write-display-settings.py --port /dev/ttyACM0                           # optional: --theme, --accent
-scripts/start.sh                                                                       # finds the display by its USB ID
+python scripts/build-firmware.py --flash /dev/ttyACM0                # the display's USB port
+python scripts/write-display-settings.py --port /dev/ttyACM0         # optional: --theme, --accent
+scripts/start.sh                                                     # finds the display by its USB ID
 ```
 
 The host's settings (weather place, apps, printers) live in `~/.config/clawpal/linux.json`.
@@ -34,7 +33,7 @@ scripts/start.sh location              # show the saved place
 `--pick N` takes a result without asking, `--coordinates LAT LON` skips the search and `--clear`
 forgets the place. The running host gives a new place to the display within a minute.
 
-With `--usb-link` firmware, the display's log goes to its UART port, not the USB port.
+The display's log goes to its UART port, not the USB port.
 
 ## Running on the PC instead of the devcontainer
 
@@ -125,7 +124,7 @@ the window forward, so there is no Show on PC button).
 
 Live limits are off by default. When on, the host reads Claude Code's sign-in
 (`~/.claude/.credentials.json`) and asks `api.anthropic.com/api/oauth/usage` (undocumented, the same
-one the Windows app and Claude Desktop use) at most once a minute; the token goes nowhere else and is
+one Claude Desktop uses) at most once a minute; the token goes nowhere else and is
 never saved or logged.
 
 ## Tests

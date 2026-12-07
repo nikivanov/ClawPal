@@ -36,8 +36,6 @@
 #define BUDDY_APP_OFFLINE     2u
 /* Always on and always first in the Apps menu; it cannot be switched off (Home only). */
 #define BUDDY_APP_ALWAYS      4u
-/* The only app while the display waits for Wi-Fi setup; it explains what to do (PC Monitor). */
-#define BUDDY_APP_SETUP       8u
 /* Home's footer button opens this app instead of Home (the Clock). */
 #define BUDDY_APP_FROM_HOME   16u
 
@@ -187,7 +185,7 @@ typedef struct {
 const buddy_app_env_t *buddy_ui_env(void);
 /* The shell's own part of buddy_ui_get_state() (ui/buddy_ui_state.c adds the apps' part). */
 typedef struct {
-    uint32_t active_app, display_idle_ms, last_stats_age_ms, install_stage;
+    uint32_t active_app, display_idle_ms, last_stats_age_ms;
     bool automatic, offline_automatic, screen_dimmed, screen_off, night_hours, menu_open, transition_active;
     bool has_stats, auto_open_apps, pc_away;
 } buddy_ui_shell_state_t;

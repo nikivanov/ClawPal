@@ -1,17 +1,17 @@
 """Build the ClawPal display simulator with zig cc (pip install ziglang).
 
 Compiles the vendored LVGL 8.4, the unmodified firmware UI/asset/language
-sources and sim_main.c into .sim-output/<profile>/clawpal_sim.exe.
+sources and sim_main.c into .sim-output/clawpal_sim, a Linux program.
 
-    python tests/simulator/build.py <profile> [--plugin <folder>]... [--out <folder>]
+    python tests/simulator/build.py [--plugin <folder>]... [--out <folder>]
 
 The plugins in plugins/examples/ are compiled in, each with its scene in scenes/p_<id>.c.
 --plugin adds a plugin from anywhere (a folder with plugin.json, such as the catalog's
 plugins/iss_tracker): its sources are compiled in, and its simulator/scene.c becomes the scene
 p_<id>, which may include the plugin's own headers by name. Without a scene, one is written that
 opens the plugin, taps Trust, waits five seconds and saves the frame p_<id>. --out puts the
-build somewhere other than .sim-output/<profile>. Then run
-`clawpal_sim.exe <frames> <look> - app p_<id>`.
+build somewhere other than .sim-output. Then run
+`clawpal_sim <frames> <look> - app p_<id>`; tests/simulator/run.py runs every check.
 """
 import argparse
 import concurrent.futures as futures
@@ -24,13 +24,11 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 _args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-_args.add_argument("profile", type=int, nargs="?", default=0)
 _args.add_argument("--plugin", action="append", default=[], type=pathlib.Path, help="a plugin folder outside this repository")
 _args.add_argument("--out", type=pathlib.Path)
 ARGS = _args.parse_args()
-PROFILE = ARGS.profile
 EXTERNAL = [p.resolve() for p in ARGS.plugin]
-OUT = ARGS.out.resolve() if ARGS.out else REPO / ".sim-output" / str(PROFILE)
+OUT = ARGS.out.resolve() if ARGS.out else REPO / ".sim-output"
 OBJ = OUT / "obj"
 LVGL = REPO / "vendor" / "components" / "lvgl__lvgl"
 FW = REPO / "firmware" / "main"
@@ -40,8 +38,8 @@ INCLUDES = [HERE, HERE / "shim", LVGL, LVGL / "src", FW / "include", FW / "ui", 
             FW / "plugins", REPO / "plugins" / "sdk" / "include"]
 # Each app keeps its files in firmware/main/apps/<name>/.
 INCLUDES += sorted(p for p in (FW / "apps").iterdir() if p.is_dir())
-FLAGS = ["-O2", "-std=gnu17", "-target", "x86_64-windows-gnu", "-w",
-         f"-DCLAWPAL_PROFILE={PROFILE}", '-DLV_CONF_KCONFIG_EXTERNAL_INCLUDE="sdkconfig.h"', "-DLV_CONF_INCLUDE_SIMPLE",
+FLAGS = ["-O2", "-std=gnu17", "-target", "x86_64-linux-gnu", "-w",
+         '-DLV_CONF_KCONFIG_EXTERNAL_INCLUDE="sdkconfig.h"', "-DLV_CONF_INCLUDE_SIMPLE",
          "-include", str(HERE / "shim" / "sim_force.h")] + [f"-I{p}" for p in INCLUDES]
 
 
@@ -208,7 +206,7 @@ def plugin_table():
 
 
 def scene_table(scenes):
-    """Writes the list of app scenes for `clawpal_sim.exe <dir> <look> - app <key>`."""
+    """Writes the list of app scenes for `clawpal_sim <dir> <look> - app <key>`."""
     OUT.mkdir(parents=True, exist_ok=True)
     names = [name for _, name in scenes]
     lines = ['#include "sim_scene.h"', '#include <string.h>']
@@ -255,11 +253,11 @@ def main():
     if errors:
         print("\n".join(errors[:5]))
         sys.exit(1)
-    exe = OUT / "clawpal_sim.exe"
-    # A response file keeps the command line under Windows' limit in deep checkouts such as worktrees.
+    exe = OUT / "clawpal_sim"
+    # A response file keeps the long object list off the command line.
     rsp = OUT / "link.rsp"
     rsp.write_text("\n".join('"' + str(o).replace("\\", "/") + '"' for o in objs), encoding="utf-8")
-    link = [sys.executable, "-m", "ziglang", "cc", "-target", "x86_64-windows-gnu", "-O2", "-o", str(exe), "@" + str(rsp)]
+    link = [sys.executable, "-m", "ziglang", "cc", "-target", "x86_64-linux-gnu", "-O2", "-o", str(exe), "@" + str(rsp), "-lm"]
     result = subprocess.run(link, capture_output=True, text=True)
     if result.returncode:
         print(result.stderr)

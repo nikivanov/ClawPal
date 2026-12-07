@@ -24,9 +24,7 @@ static void check(bool value, const char *name)
 }
 
 #include "test_telemetry.c"
-#include "test_demo_frame.c"
 #include "test_usb_frame.c"
-#include "test_auth.c"
 #include "test_printers.c"
 #include "test_lyrics.c"
 #include "test_pins.c"
@@ -207,11 +205,9 @@ int main(int argc, char **argv)
     weather_checks();
     shortcut_checks();
     telemetry_checks();
-    demo_frame_checks();
     usb_frame_checks();
     printer_checks();
     printer_settings_checks();
-    auth_checks();
     lyrics_checks();
     pins_settings_checks();
     key_settings_checks();

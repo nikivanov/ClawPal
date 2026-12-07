@@ -1,4 +1,4 @@
-menu "BuddyOS Waveshare 4.3B board"
+menu "Waveshare 4.3 board"
 
     menu "Display"
         config EXAMPLE_LCD_RGB_BOUNCE_BUFFER_HEIGHT

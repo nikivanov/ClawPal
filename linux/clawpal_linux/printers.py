@@ -1,6 +1,6 @@
 """The Printer app's PC side, for Bambu Lab printers: each printer's own MQTT server on the local
-network, read-only. A port of the Bambu parts of companion/PrinterMqtt.cs, PrinterContract.cs,
-PrinterClients.cs and PrinterDiscovery.cs; docs/PRINTERS.md describes the design.
+network, read-only. Ported from the Bambu parts of the Windows companion (since removed);
+docs/PRINTERS.md describes the design.
 
 ClawPal never controls a printer. The only MQTT PUBLISH this module can build is Bambu's full-status
 request on a printer's own request topic (`publish_packet` refuses anything else), sent once per

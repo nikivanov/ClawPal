@@ -75,11 +75,8 @@ static void refresh_game(void)
 static const char *connection_name(void)
 {
     switch (buddy_ui_env()->connection) {
-    case BUDDY_WIFI_CONNECTING: return BT(BT_JOINING_WI_FI);
-    case BUDDY_WIFI_READY: return BT(BT_WAITING_FOR_PC);
     case BUDDY_PC_CONNECTED: return buddy_ui_env()->pc_away ? BT(BT_PC_AWAY) : BT(BT_CONNECTED);
     case BUDDY_PC_OFFLINE: return buddy_ui_env()->pc_away ? BT(BT_PC_AWAY) : BT(BT_PC_OFFLINE);
-    case BUDDY_PROVISIONING: return BT(BT_SETUP_NEEDED);
     default: return BT(BT_CONNECTING);
     }
 }
@@ -473,10 +470,9 @@ static void refresh_activity(void)
 static void show(bool shown)
 {
     const buddy_app_env_t *env = buddy_ui_env();
-    const bool need_setup = env->connection == BUDDY_PROVISIONING;
     kit_visible(mo.monitor_header, shown);
-    kit_visible(mo.overview, shown && !mo.details_visible && env->have_stats && !need_setup);
-    kit_visible(mo.empty, shown && !mo.details_visible && (!env->have_stats || need_setup));
+    kit_visible(mo.overview, shown && !mo.details_visible && env->have_stats);
+    kit_visible(mo.empty, shown && !mo.details_visible && !env->have_stats);
     kit_visible(mo.details, shown && mo.details_visible);
     refresh_activity();
 }
@@ -492,7 +488,7 @@ static void enter(void)
 {
     const buddy_app_env_t *env = buddy_ui_env();
     buddy_ui_motion_enter(mo.details_visible ? mo.details :
-        env->have_stats && env->connection != BUDDY_PROVISIONING ? mo.overview : mo.empty, 8, 200, 0);
+        env->have_stats ? mo.overview : mo.empty, 8, 200, 0);
 }
 
 /* Opening the Monitor, by hand or by itself, starts on the overview. */
@@ -506,7 +502,6 @@ static const char *footer_button(bool *on)
 
 static void footer_clicked(void)
 {
-    if (buddy_ui_env()->connection == BUDDY_PROVISIONING) return;
     mo.details_visible = !mo.details_visible;
 }
 
@@ -515,7 +510,7 @@ static unsigned footer(char *buffer, size_t size, bool chip)
 {
     const buddy_app_env_t *env = buddy_ui_env();
     if (!env->have_stats || env->connection == BUDDY_PC_CONNECTED) return 0;
-    if (!chip && env->connection != BUDDY_PROVISIONING) {
+    if (!chip) {
         const unsigned age = lv_tick_elaps(env->last_stats_tick) / 1000;
         if (age < 60) snprintf(buffer, size, BT(BT_LAST_READING_U_S_AGO_RECONNECTING), age);
         else snprintf(buffer, size, BT(BT_LAST_READING_U_MIN_AGO_RECONNECTING), age / 60);
@@ -538,16 +533,6 @@ static void refresh(void)
     lv_label_set_text(mo.detail_message, buddy_retranslate_copy(env->message));
 
     switch (env->connection) {
-    case BUDDY_PROVISIONING:
-        lv_label_set_text(mo.empty_title, BT(BT_LET_S_CONNECT_YOUR_BUDDY));
-        lv_label_set_text(mo.empty_body, env->message[0] ? buddy_retranslate_copy(env->message) :
-            BT(BT_FINISH_WI_FI_SETUP_USING_CLAWPAL_ON_YOUR_PC));
-        break;
-    case BUDDY_WIFI_CONNECTING:
-        lv_label_set_text(mo.empty_title, BT(BT_JOINING_YOUR_WI_FI));
-        lv_label_set_text(mo.empty_body, env->message[0] ? buddy_retranslate_copy(env->message) :
-            BT(BT_BUDDY_IS_RECONNECTING_TO_YOUR_SAVED_NETWORK_YOUR_PC));
-        break;
     case BUDDY_PC_CONNECTED:
         lv_label_set_text(mo.empty_title, BT(BT_CONNECTED_TO_YOUR_PC));
         lv_label_set_text(mo.empty_body, BT(BT_WAITING_FOR_THE_FIRST_SENSOR_READING));
@@ -577,7 +562,6 @@ static void refresh(void)
 
 static void connection(buddy_connection_state_t state)
 {
-    if (state == BUDDY_PROVISIONING) mo.details_visible = false;
     if (state != BUDDY_PC_CONNECTED) mo.fresh_sample = false;
 }
 
@@ -651,9 +635,7 @@ static const char *status(char *buffer, size_t size, bool home)
 {
     const buddy_app_env_t *env = buddy_ui_env();
     if (home) {
-        bool wifi = env->connection == BUDDY_WIFI_READY || env->connection == BUDDY_PC_CONNECTED ||
-            (env->connection == BUDDY_PC_OFFLINE && env->ip[0]);
-        return buddy_ui_pc_fresh() ? BT(BT_ONLINE) : wifi ? BT(BT_PC_OFFLINE) : BT(BT_CONNECTING_5F04AE);
+        return buddy_ui_pc_fresh() ? BT(BT_ONLINE) : BT(BT_PC_OFFLINE);
     }
     if (buddy_ui_pc_fresh() && isfinite(env->stats->cpu_usage) && isfinite(env->stats->gpu_usage))
         snprintf(buffer, size, BT(BT_CPU_0F_GPU_0F_LINES), env->stats->cpu_usage, env->stats->gpu_usage);
@@ -690,7 +672,7 @@ static void monitor_icon(buddy_icon_pen_t *pen)
 const buddy_app_def_t buddy_monitor_app = {
     .id = BUDDY_APP_MONITOR, .key = "pc_monitor",
     .name = BT_PC_MONITOR, .short_name = BT_PC_MONITOR_SHORT, .description = BT_YOUR_PC_S_ACTIVITY_AT_A_GLANCE,
-    .sizes = BUDDY_APP_SIZE_ALL, .flags = BUDDY_APP_YIELDS | BUDDY_APP_OFFLINE | BUDDY_APP_SETUP,
+    .sizes = BUDDY_APP_SIZE_ALL, .flags = BUDDY_APP_YIELDS | BUDDY_APP_OFFLINE,
     .icon = monitor_icon,
     .create = create, .layout = layout, .theme = theme,
     .show = show, .enter = enter, .settle = settle, .opened = opened,

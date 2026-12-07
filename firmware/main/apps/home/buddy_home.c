@@ -155,12 +155,11 @@ static void draw_wifi(lv_event_t *event)
     line.color = arc.color; line.width = 3; lv_draw_line(ctx, &line, &from, &to);
 }
 
-/* In USB-link builds the PC's link says nothing about Wi-Fi, which is the display's own. */
+/* The PC's link says nothing about Wi-Fi, which is the display's own. */
 static bool wifi_now(const buddy_app_env_t *env)
 {
-    if (buddy_wifi_supported()) return buddy_wifi_connected();
-    return env->connection == BUDDY_WIFI_READY || env->connection == BUDDY_PC_CONNECTED ||
-        (env->connection == BUDDY_PC_OFFLINE && env->ip[0]);
+    (void)env;
+    return buddy_wifi_connected();
 }
 
 /* A Monday-first week justified across the given width: the first name starts on the clock's left

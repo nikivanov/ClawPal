@@ -3,7 +3,6 @@ from pathlib import Path
 import argparse,json,re,sys
 ROOT=Path(__file__).resolve().parents[1]
 PRINTF=re.compile(r'%(?:[-+ #0]*)(?:\d+)?(?:\.\d+)?(?:hh|ll|[hljztL])?[diuoxXfFeEgGaAcspn%]')
-DOTNET=re.compile(r'(?<!\{)\{(\d+)(?:,-?\d+)?(?::([^{}]*))?\}(?!\})')
 def read_catalogs(root):
     files=sorted((root/'languages').glob('*.json'))
     packs=[json.loads(p.read_text(encoding='utf-8-sig')) for p in files]
@@ -14,9 +13,9 @@ def read_catalogs(root):
         meta=pack['meta'];code=meta['code']
         if not re.fullmatch(r'[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?',code) or path.stem!=code or len(code.encode())>15:raise ValueError(f'{path}: invalid language code')
         if meta.get('direction')!='ltr':raise ValueError(f'{code}: this display currently supports left-to-right scripts')
-        if not meta.get('name') or not meta.get('culture'):raise ValueError(f'{code}: missing language metadata')
+        if not meta.get('name'):raise ValueError(f'{code}: missing language metadata')
         # Theme variants override base keys only; Studio replaces the crab's voice with a calmer one.
-        for section in ['companion','display','companion_studio','display_studio']:
+        for section in ['display','display_studio']:
             base=section.split('_')[0]
             if section not in pack and section.endswith('_studio'):continue
             if set(pack[section])-set(english[base]):raise ValueError(f'{code}/{section}: unknown translation key')
@@ -29,7 +28,6 @@ def read_catalogs(root):
                     formats=lambda s:[m[0] for m in PRINTF.finditer(s) if m[0]!='%%']
                     if formats(text)!=formats(original):raise ValueError(f'{code}/{key}: printf types/order must match English')
                 elif base=='display' and text.count('%')!=original.count('%'):raise ValueError(f'{code}/{key}: literal percent count must match English')
-                elif base=='companion' and sorted(DOTNET.findall(text))!=sorted(DOTNET.findall(original)):raise ValueError(f'{code}/{key}: .NET placeholders must match English')
             missing=set(english.get(section,{}))-set(pack[section])
             if missing:print(f'{code}/{section}: {len(missing)} missing keys use English')
     return [english]+[p for p in packs if p is not english]
@@ -68,11 +66,7 @@ def generate(root,check=False):
         glyphs=set(json.loads(coverage.read_text()))
         required={ord(c) for p in packs for section in ['display','display_studio'] for text in p.get(section,{}).values() for c in text if ord(c)>=32}
         if required-glyphs:raise ValueError('Rebuild language fonts; missing glyphs: '+''.join(chr(c) for c in sorted(required-glyphs)))
-    # Every referenced key must exist. This also catches accidentally removed translations.
-    for path in (root/'companion').glob('*.cs'):
-        for key in re.findall(r'L\.Text\("([^"]+)"',path.read_text(encoding='utf-8')):
-            if key not in packs[0]['companion']:raise ValueError(f'{path.name}: missing companion key {key}')
-    print(f'{len(packs)} language(s); {len(packs[0]["companion"])} PC strings; {len(keys)} display strings validated')
+    print(f'{len(packs)} language(s); {len(keys)} display strings validated')
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--check',action='store_true');parser.add_argument('--root',type=Path,default=ROOT)
     args=parser.parse_args()

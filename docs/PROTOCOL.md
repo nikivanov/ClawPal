@@ -1,119 +1,59 @@
-# Display and PC app protocol
+# Display and PC protocol
 
-This is how the ClawPal display and the PC app talk over your local network. Use it as a
-reference for hardware mods and for anyone reading the code. The wire names still say
-`buddy` (ClawPal's earlier name). They stay that way so old displays and old PC apps keep
-working together.
+This is how the ClawPal display and the PC talk. Use it as a reference for hardware mods and for anyone
+reading the code. The wire names still say `buddy` (ClawPal's earlier name).
 
-The source of truth is the code. The PC side is in [Protocol.cs](../companion/Protocol.cs),
-[DeviceAuth.cs](../companion/DeviceAuth.cs) and [Connection.cs](../companion/Connection.cs).
+The source of truth is the code. The PC side is the Linux host: [protocol.py](../linux/clawpal_linux/protocol.py),
+[display_http.py](../linux/clawpal_linux/display_http.py) and [usb_link.py](../linux/clawpal_linux/usb_link.py).
 The display side is in [buddy_network.c](../firmware/main/network/buddy_network.c),
-[buddy_auth.h](../firmware/main/network/buddy_auth.h) and
+[buddy_usb_link.c](../firmware/main/network/buddy_usb_link.c) and
 [buddy_telemetry_parse.c](../firmware/main/network/buddy_telemetry_parse.c).
 [ARCHITECTURE.md](ARCHITECTURE.md) explains why each part works the way it does.
 
 ## In one picture
 
 ```
-PC app                                              Display
-  |  UDP 42170   BUDDYOS_DISCOVER_V1 <nonce>  ------>  |
-  |  <-------  buddy.hello (id, challenge, proof)      |
-  |                                                    |
-  |  WebSocket ws://<display>:42171/monitor (signed)   |
-  |  pc.stats, once a second  ----------------------->  |
-  |  <-------------------------------  buddy.ack (seq) |
-  |  <-----------------  buddy.control (button, fader) |
-  |  next pc.stats reports the result  -------------->  |
-  |                                                    |
-  |  signed HTTP on port 42171: /settings, /art,       |
-  |  /shortcuts, /mixer-icon, /firmware, /health ...   |
+PC (Linux host)                     USB cable                     Display
+  |  WebSocket ws://clawpal/monitor                                  |
+  |  pc.stats, once a second  ------------------------------------->  |
+  |  <---------------------------------------------  buddy.ack (seq) |
+  |  <-------------------------------  buddy.control (button, fader) |
+  |  next pc.stats reports the result  ---------------------------->  |
+  |                                                                  |
+  |  HTTP: /settings, /art, /printer-camera, /health ...             |
 ```
 
-The PC app always starts the conversation. The display never opens a connection to the
-PC. It only answers, and sends commands back over the WebSocket the PC app opened.
+The PC always starts the conversation. The display never opens a connection to the PC. It only answers, and sends
+commands back over the WebSocket the PC opened.
 
-## Over USB (`--usb-link` builds)
+## The USB link
 
-Built with `--usb-link`, the display takes the PC's connections only through its USB port: the link
-in [buddy_usb_link.c](../firmware/main/network/buddy_usb_link.c) (frames in
-[buddy_usb_frame.h](../firmware/main/network/buddy_usb_frame.h)) turns each channel the PC opens into a
-loopback connection to the same HTTP server on port 42171, which refuses everything else. The PC
-side is the Linux host in [linux/](../linux/README.md). There is no pairing token, discovery or
-signing in these builds: whoever can open the display's USB port can also flash it, so a signature
-would protect nothing the cable doesn't already give away. Requests carry no `Authorization` or
-`X-ClawPal-Body-SHA256`, and the next three sections apply to Wi-Fi builds only. Everything from the
-telemetry WebSocket on is the same over USB.
+The display takes the PC's connections only through its USB port (USB-Serial-JTAG, `/dev/ttyACM*` with Espressif's
+vendor ID 303a). The link is a transport: each channel the PC opens becomes a loopback TCP connection to the
+display's own HTTP server on port 42171, which refuses connections from anywhere else, so the HTTP and WebSocket
+below run over USB unchanged.
 
-## Pairing token
+- **Frames:** `type u8 | chan u8 | payload | CRC-16/CCITT-FALSE u16 LE`, COBS-encoded and ended by `0x00`, payload
+  at most 1024 bytes ([buddy_usb_frame.h](../firmware/main/network/buddy_usb_frame.h)). Bytes that don't form a
+  valid frame (the chip's boot text, a frame cut short) are dropped at the next delimiter.
+- **Types:** `RESET` (1, both ways: the sender started; close every channel), `OPEN` (2, PC to display, payload the
+  TCP port, only 42171), `OPENED` (3, status 0 when connected), `DATA` (4, both ways), `CLOSE` (5, both ways) and
+  `CREDIT` (7, display to PC). 6 was a datagram type for discovery and is refused.
+- **Flow control:** the display's USB driver drops what arrives while its receive buffer is full, so it counts the
+  bytes it has read and sends a `CREDIT` (u16 LE) every 1 KB, and the PC keeps at most 6144 bytes unaccounted for.
+- **Channels:** at most four at once. Each buffers up to 16 KB for its socket while the server is busy with
+  another; one that stays full for five seconds is closed.
+- **Opening the port:** pyserial's defaults leave DTR and RTS as the kernel set them. Lowering DTR while RTS is up
+  resets the display, and toggling both puts it in download mode, as esptool does. The host holds the port
+  exclusively.
 
-During setup the PC app writes a random 64-character token into the display's NVS (namespace
-`buddy`, key `token`) and keeps its own copy, protected with Windows DPAPI. Everything below
-is authenticated with that token. The token itself never crosses the network.
-
-## Discovery: UDP 42170
-
-The PC app broadcasts this ASCII datagram to port 42170, on each network adapter's broadcast
-address:
-
-```
-BUDDYOS_DISCOVER_V1 <32 lower-case hex characters of random nonce>
-```
-
-A display that is connected to Wi-Fi replies to the sender:
-
-```json
-{"type":"buddy.hello","v":2,"id":"<12 hex: the display's MAC>","name":"ClawPal",
- "port":42171,"nonce":"<the same nonce>","challenge":"<32 hex>","proof":"<64 hex>"}
-```
-
-- `proof` is lower-case hex of `HMAC-SHA256(token, "<nonce>|<id>|42171|<challenge>")`.
-- The PC app accepts a reply only from a private LAN address (10/8, 172.16/12, 192.168/16,
-  169.254/16), only for its own nonce, only from the display it paired with, and only with a
-  valid proof.
-- `challenge` is fresh for each discovery. It is the key to signed requests (next section).
-  A repeated nonce gets the same challenge back, because the PC app sends one discovery to
-  several addresses.
-- Protocol 1 displays (before signed requests) reply with `"v":1`, no `challenge`, and a proof
-  over `"<nonce>|<id>|42171"`.
-
-## Signed requests
-
-Since protocol 2, every HTTP request and the WebSocket upgrade carry:
-
-```
-Authorization: ClawPal-HMAC c=<challenge>,n=<counter>,s=<signature>
-X-ClawPal-Body-SHA256: <SHA-256 of the body, 64 lower-case hex>
-```
-
-```
-signature = hex(HMAC-SHA256(token,
-    "clawpal-auth-v2\n" + METHOD + "\n" + PATH_AND_QUERY + "\n" +
-    challenge + "\n" + counter + "\n" + body_hash))
-```
-
-- `counter` starts at 1 and must increase with every request on the same challenge. The
-  display refuses a counter it has already seen, so a captured request can't be replayed.
-- A request without a body leaves out the body-hash header and signs the SHA-256 of nothing:
-  `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
-- A handler that reads a body checks it against the signed hash. A firmware upload signs the
-  image hash it declares in `X-ClawPal-SHA256` instead, which the update checks as it writes.
-- The display keeps 16 challenges for ten minutes and forgets them on restart. A `401` with
-  `WWW-Authenticate: ClawPal-HMAC` means: discover again and use the new challenge. A long
-  session should take a new one before then (the companion's pin uploads do every four minutes).
-- A refused request (`401`, or `403` waiting for confirmation) closes the connection. The display
-  first reads and drops a body of up to 128 KB, so the refusal reaches the PC; with a larger
-  body unread, the connection is reset and the answer can be lost.
-- Protocol 1 displays take `Authorization: Bearer <token>` instead. Protocol 2 displays refuse
-  it.
-
-The PC app and the display share test vectors for this, in the firmware host tests and the
-PC app's protocol tests.
+There is no pairing, discovery or request signing: whoever can open the display's USB port can also flash it, so a
+signature would protect nothing the cable doesn't already give away. Requests carry no `Authorization` header.
 
 ## Telemetry WebSocket: port 42171, `/monitor`
 
-The PC app opens `ws://<display>:42171/monitor`. The upgrade request is signed as `GET` and
-`/monitor` with an empty body. A new authenticated connection replaces the previous one; the
-display talks to one PC at a time.
+The PC opens `ws://clawpal/monitor` on a link channel. A new connection replaces the previous one; the display
+talks to one PC at a time.
 
 ### PC to display: `pc.stats`
 
@@ -259,9 +199,8 @@ no way to run arbitrary commands on the PC.
 
 ## HTTP on port 42171
 
-All of these need a signed request. Bodies are sent with `Content-Length`, because the
-display's server doesn't read chunked bodies. An endpoint an older firmware doesn't have
-answers `404`, and the PC app then stops using it for that connection.
+Bodies are sent with `Content-Length`, because the display's server doesn't read chunked bodies. An endpoint an
+older firmware doesn't have answers `404`, and the PC then stops using it for that connection.
 
 | Request | Body | What it does |
 | --- | --- | --- |
@@ -274,10 +213,7 @@ answers `404`, and the PC app then stops using it for that connection.
 | `POST /lyrics` | `{id, kind, lines:[[ms, text\|null], …]}`, at most 49152 bytes | One song's lyrics, sent once per song |
 | `GET /clock` | – | `{"ms":…}`: the display's millisecond clock, for timing lyrics |
 | `POST /pin` | baseline JPEG, at most 196608 bytes; header `X-ClawPal-Pin-Id` | One pin's picture. See [Screen Pin](#screen-pin) |
-| `POST /confirm` | `{"action":"firmware"}` or `{"action":"wifi"}` | Shows Allow/Deny on the display; answers `pending`, `approved` or `denied` |
-| `POST /wifi` | SSID and password | Changes Wi-Fi and restarts. Needs a fresh approval from `/confirm` |
-| `GET /firmware` | – | Board, layout, version, running slot and boot state; the image's size and plugin storage |
-| `POST /firmware` | signed firmware image; headers `X-ClawPal-SHA256` and board/layout | A Wi-Fi update. Needs a fresh approval from `/confirm` |
+| `POST /printer-camera` | baseline JPEG, at most 98304 bytes and 800 × 480; header `X-ClawPal-Printer-Id` | One printer's latest camera still |
 | `GET /health` | – | Connection state, current app, timer, weather cache, memory and last reset |
 | `GET /snapshot` | – | The screen as raw RGB565 little-endian (`X-Width`, `X-Height`) |
 | `GET /coredump` | – | The last crash's core dump, for `idf.py coredump-info` |
@@ -287,9 +223,7 @@ answers `404`, and the PC app then stops using it for that connection.
 | `POST /plugin-open` | `{"id":"hello"}` | Opens a plugin's app; an untrusted one shows its Trust prompt |
 | `POST /plugin-settings` | `{"id":"hello","values":{"wave":"still"}}` | Changes a plugin's settings |
 
-`/wifi` and `/firmware` answer `403` with `X-ClawPal-Confirm: required` without a fresh
-approval. One approval allows one request within two minutes. Someone has to be at the
-display to change its Wi-Fi or its firmware, even with the token.
+The display's Wi-Fi is set on its own screen, and its firmware is flashed over USB; neither has an endpoint.
 
 ## Synced lyrics
 
@@ -392,8 +326,7 @@ connection. Older PC apps send no `pins`, and the display offers no Pins app.
 
 ## Plugins
 
-Native plugins ([PLUGINS.md](PLUGINS.md)) are installed over the same signed HTTP. Firmware
-without plugins answers `404`.
+Native plugins ([PLUGINS.md](PLUGINS.md)) are installed over the same HTTP. Firmware without plugins answers `404`.
 
 `GET /plugins`:
 
@@ -428,12 +361,8 @@ choice it offers, a number in range, text within `max_length`) and stores none u
 `{"saved":true}` once stored. The plugin's `theme` hook then runs. The body is at most 2048
 bytes.
 
-`GET /firmware` adds `image_bytes`, the running image's size with its signature (beside
-`max_bytes`, the update slot's), and `plugins`: `{"slots":6,"used":1,"bytes":8917,"capacity":1548288}`.
-
 An upload sends the package in order, one request per chunk: `POST /plugin?offset=0&total=T`
-with the first bytes, then the next offset, until `offset + length == total`. The query is part
-of the signed path, and each chunk's body is checked against its signed hash.
+with the first bytes, then the next offset, until `offset + length == total`.
 
 - The first chunk must hold the whole package header and manifest. The display checks them and
   the API version before it writes anything, and starts over from any earlier unfinished upload.
@@ -445,11 +374,11 @@ of the signed path, and each chunk's body is checked against its signed hash.
   earlier chunks answer `{"status":"receiving","received":N}`.
 - Refusals are `409` with `{"error":"…"}`: `not_a_package`, `too_large`, `bad_manifest`,
   `api_major`, `api_newer`, `hash_mismatch`, `upload_order` or `no_free_slot`; `storage` is a
-  `500`. The PC app checks for a free slot before it sends the first chunk.
+  `500`. Check for a free slot before sending the first chunk.
 
-Nothing on the network can trust a plugin: an unverified one runs only after a tap on the
-display, and `/plugin-open` merely shows the prompt. Removing needs no tap, like the PC's other
-changes to what the display shows.
+Nothing the PC sends can trust a plugin: an unverified one runs only after a tap on the display, and
+`/plugin-open` merely shows the prompt. Removing needs no tap, like the PC's other changes to what the display
+shows.
 
 ## Building a hardware mod
 
@@ -479,9 +408,9 @@ telemetry doesn't allow that action, or when a command is already queued. A knob
 quickly should keep only its newest level and send it once the call succeeds. See
 [buddy_network.h](../firmware/main/network/buddy_network.h).
 
-A separate gadget (a second ESP32, a macro pad) can't send commands straight to the PC
-app. The PC app only listens to the display it paired with, on the connection it opened. Put
-the hardware on the display, or forward its input through the display's firmware.
+A separate gadget (a second ESP32, a macro pad) can't send commands straight to the PC. The PC only listens to the
+display on its USB port, on the connection it opened. Put the hardware on the display, or forward its input through
+the display's firmware.
 
 Keep these rules if you add something of your own:
 
@@ -489,9 +418,8 @@ Keep these rules if you add something of your own:
   or PC app ignores them.
 - Telemetry advertises what the display may send. A new action belongs behind a telemetry
   flag, the way `can_seek` gates `seek`.
-- Validate on both sides. [Protocol.cs](../companion/Protocol.cs) `ParseControl` refuses any
-  action or value it doesn't know, so a new action needs a matching change there.
+- Validate on both sides. The host's `parse_control` ([protocol.py](../linux/clawpal_linux/protocol.py)) refuses
+  any action or value it doesn't know, so a new action needs a matching change there.
 - The display sends identifiers and levels, never commands. Whatever the PC does stays
   decided on the PC.
 
-The traffic is signed but not encrypted. Keep the display and the PC on a network you trust.

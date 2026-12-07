@@ -4,15 +4,14 @@
 
 /* The pixel picture at the top left of a full-screen prompt, 48 x 48 cells on the crab's grid:
  * a monitor asking a question for an agent that needs you, the watched printer for a print
- * alert, a chip settling into its socket for a firmware approval and a router sending out
- * waves for a Wi-Fi change. Every call needs the LVGL lock. */
+ * alert and a chip settling into its socket for a plugin's trust prompt. Every call needs the
+ * LVGL lock. */
 #define BUDDY_ALERT_SCENE_CELLS 48
 
 typedef enum {
     BUDDY_ALERT_SCENE_ASK,
     BUDDY_ALERT_SCENE_PRINTER,
     BUDDY_ALERT_SCENE_FIRMWARE,
-    BUDDY_ALERT_SCENE_WIFI,
 } buddy_alert_scene_t;
 
 /* `scale` is screen pixels per cell. */

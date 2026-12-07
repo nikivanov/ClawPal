@@ -11,11 +11,6 @@
   "remoteUser": "vscode",
   "containerUser": "vscode",
 
-  "features": {
-    // Run the existing build/test .ps1 scripts while they are ported to bash/Python.
-    "ghcr.io/devcontainers/features/powershell:1": {}
-  },
-
   "runArgs": [
     // USB serial to the display: ttyACM (ESP32-S3 native USB, major 166) and
     // ttyUSB (USB-UART bridges, major 188). With /dev bind-mounted below,
@@ -43,9 +38,8 @@
     // Share the host's Claude Code config, login, history and memory with the container.
     "source=${localEnv:HOME}/.claude,target=/home/vscode/.claude,type=bind,consistency=cached",
     // Caches that survive container rebuilds.
-    "source=clawpal-nuget,target=/cache/nuget,type=volume",
     "source=clawpal-ccache,target=/cache/ccache,type=volume",
-    // The Linux host's pairing token (scripts/write-display-settings.py), kept across rebuilds.
+    // The Linux host's config (weather place, apps, printers), kept across rebuilds.
     "source=clawpal-config,target=/home/vscode/.config/clawpal,type=volume",
     // The PC's time zone; the Linux host gives it to the display's clock.
     "source=/etc/localtime,target=/etc/localtime,type=bind,readonly"
@@ -55,15 +49,12 @@
     "XDG_RUNTIME_DIR": "/run/user/1000",
     "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
     "PULSE_SERVER": "unix:/run/user/1000/pulse/native",
-    "NUGET_PACKAGES": "/cache/nuget",
     "CCACHE_DIR": "/cache/ccache",
     // The PC's locale, for its 12/24-hour time format (post-create.sh generates it in the container).
     "LANG": "${localEnv:LANG}",
     "LC_TIME": "${localEnv:LC_TIME}",
     // NVML (libnvidia-ml) for the GPU readings; utility is enough, no CUDA.
     "NVIDIA_DRIVER_CAPABILITIES": "utility",
-    // Lets `dotnet build` compile the existing net8.0-windows projects on Linux (build only, not run).
-    "EnableWindowsTargeting": "true",
     // Same as CI: build firmware from the vendored components only.
     "IDF_COMPONENT_MANAGER": "0"
   },
@@ -73,8 +64,6 @@
   "customizations": {
     "vscode": {
       "extensions": [
-        "ms-dotnettools.csdevkit",
-        "ms-dotnettools.csharp",
         "ms-python.python",
         "ms-vscode.cpptools",
         "espressif.esp-idf-extension",

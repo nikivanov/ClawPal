@@ -37,18 +37,26 @@ journal with syslog priorities (`journalctl --user -u clawpal -p warning`) and s
 With the display unplugged it waits and logs that once; printers stay connected, cameras pause. The
 port is opened exclusively, so a second host waits instead of mixing frames. See linux/README.md.
 
-## 4. Delete everything this fork no longer uses
+## 4. ~~Delete everything this fork no longer uses~~ (done 2026-12-06)
 
-Everything Windows-related and anything else unused, for example:
+Gone: the Windows companion and its tests, the PowerShell scripts, the installer, release, update feed and
+signing, the payload and license packaging, the .NET and PowerShell parts of the devcontainer, the Windows-only
+docs, licenses and README images, and the companion's strings. The firmware is USB-link only (no Wi-Fi mode,
+setup hotspot, discovery, request signing, HTTP firmware updates, approval prompt or install screen, demo feed or
+update slots) and supports one board, the Waveshare 4.3 (no board catalog, other boards' drivers or their vendored
+panel and touch drivers). The simulator and its runner are Linux-native (`tests/simulator/run.py`), and CI builds
+the one board and tests the host. Kept on purpose: Codex, Shortcuts, Audio, Screen Pin, plugins and synced lyrics,
+for porting later.
 
-- The Windows companion (`companion/`, its tests, the .NET solution and `global.json`) and the PowerShell
-  scripts (`scripts/*.ps1`).
-- The installer, release and update pieces that only served Windows or Wi-Fi updates: packaging into
-  `payload/`, release signing and the update feed (`docs/UPDATES.md`), firmware signing, the Wi-Fi setup
-  hotspot and setup page.
-- The devcontainer's .NET parts: the SDK, the NuGet volume, `EnableWindowsTargeting`, the PowerShell
-  feature, the C# extensions and the `dotnet restore` in `post-create.sh`.
-- Docs that describe only Windows (`docs/CLAUDE.md`'s Windows paths, BUILDING.md's Windows sections), and the
-  README's Windows instructions.
-- Afterwards, check that the firmware, the host tests, the firmware host tests and the simulator still
-  build and pass, and update `scripts/check-publication.py`'s list of folders.
+## 5. Install plugins over USB
+
+`plugins/sdk/plugin.py` builds plugins, but `run`, `install`, `list` and `remove` went through the Windows app's
+Wi-Fi pairing and now only say they aren't available. The display's endpoints (`/plugins`, `/plugin`,
+`/plugin-remove`, `/plugin-open`, `/plugin-settings`) work over the USB link unchanged. The host holds the USB port
+exclusively, so the tool has to go through the running host (a local socket, say) or ask for it to be stopped.
+
+## Later: feed the remaining apps from Linux
+
+Codex, Shortcuts, the Audio mixer (PipeWire/Pulse), Screen Pin and synced lyrics (LRCLIB) have their display side but
+nothing on Linux sending them. The UI still has the original's layouts for 480 × 480 and 320 × 240 screens, unused
+with one board.

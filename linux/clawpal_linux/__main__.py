@@ -1,6 +1,6 @@
 """Feeds the display over USB: the /monitor WebSocket and one pc.stats a second.
 
-Modelled on companion/Connection.cs RunAsync: PC Monitor, and the Media app from any MPRIS player on the
+Ported from the Windows companion's Connection.cs (since removed): PC Monitor, and the Media app from any MPRIS player on the
 session D-Bus (clawpal_linux/media.py), whose covers go up with POST /art. Through the /settings
 endpoint the display's clock also follows this PC (time zone, 12/24-hour) and its weather follows the
 place saved with the `location` command.
@@ -41,10 +41,10 @@ from .protocol import (MONITOR_PORT, encode_stats,
 from .usb_link import LinkClosed, UsbLink, find_display_port
 
 log = logging.getLogger("clawpal_linux")
-# The display's limit for pc.stats; Connection.cs counts the PC as unresponsive after this long.
+# The display counts a PC that hasn't answered for this long as unresponsive.
 RESPONSE_TIMEOUT_S = 10
 MEDIA_ACTIONS = {"play_pause", "next", "previous", "shuffle", "repeat", "seek", "volume", "mute"}
-# After a cover upload fails, as Connection.cs waits before trying again.
+# After a cover upload fails, the wait before trying again.
 ART_RETRY_S = 30
 
 

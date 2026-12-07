@@ -129,49 +129,6 @@ static void draw_firmware(const canvas_t *c, uint32_t step)
     cells(c, 22, ay + 7, 4, 1, arrow);
 }
 
-/* A Wi-Fi change: a router sends its waves out one ring after another. */
-static const char *const WAVES[] = {
-    "......333333333333......",
-    "....3333........3333....",
-    "...33..............33...",
-    "..33....22222222....33..",
-    "......2222....2222......",
-    ".....22..........22.....",
-    "..........1111..........",
-    "........11111111........",
-    "........11....11........",
-    "........................",
-    "..........0000..........",
-    "..........0000..........",
-};
-
-static void draw_wifi(const canvas_t *c, uint32_t step)
-{
-    const palette_t p = palette();
-    lv_color_t accent = hex(BUDDY_COLOR_ACCENT), sent = blend(BUDDY_COLOR_MUTED, BUDDY_COLOR_BG, 150);
-    lv_color_t waiting = blend(BUDDY_COLOR_MUTED, BUDDY_COLOR_BG, 80);
-    cells(c, 6, 46, 36, 1, p.floor);
-    cells(c, 12, 25, 2, 8, p.lit);
-    cells(c, 34, 25, 2, 8, p.lit);
-    block(c, &p, 8, 33, 32, 10);
-    cells(c, 10, 43, 4, 2, p.shade);
-    cells(c, 34, 43, 4, 2, p.shade);
-    for (int i = 0; i < 4; ++i) cells(c, 12 + i * 4, 38, 2, 1, (step / 2U + (uint32_t)i) % 4U ? accent : p.shade);
-    /* Ring 1 goes out first; rings already sent stay muted, those still to come stay dim. */
-    int wave = (int)((step / 3U) % 4U);
-    for (unsigned r = 0; r < sizeof(WAVES) / sizeof(WAVES[0]); ++r) {
-        const char *line = WAVES[r];
-        for (int i = 0; line[i]; ++i) {
-            if (line[i] == '.') continue;
-            int ring = line[i] - '0', run = i;
-            while (line[run + 1] == line[i]) ++run;
-            lv_color_t ink = ring == 0 ? accent : ring == wave ? accent : ring < wave ? sent : waiting;
-            cells(c, 12 + i, 8 + (int)r, run - i + 1, 1, ink);
-            i = run;
-        }
-    }
-}
-
 static void draw(lv_event_t *event)
 {
     lv_obj_t *obj = lv_event_get_target(event);
@@ -184,7 +141,6 @@ static void draw(lv_event_t *event)
     switch (s->kind) {
     case BUDDY_ALERT_SCENE_PRINTER: buddy_printer_draw(c.ctx, c.x, c.y, c.s, &s->printer); break;
     case BUDDY_ALERT_SCENE_FIRMWARE: draw_firmware(&c, step); break;
-    case BUDDY_ALERT_SCENE_WIFI: draw_wifi(&c, step); break;
     default: draw_ask(&c, step, s->ink); break;
     }
 }

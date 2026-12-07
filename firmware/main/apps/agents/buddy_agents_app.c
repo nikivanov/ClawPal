@@ -667,7 +667,7 @@ static void refresh_alert(void)
     char key[sizeof(ag.alert_key)] = "";
     if (task) snprintf(key, sizeof(key), "%d|%.63s|%.31s", (int)app, task->title, task->project);
     if (!task || strcmp(key, ag.alert_dismissed) != 0) ag.alert_dismissed[0] = 0;
-    bool show = task && !ag.alert_dismissed[0] && buddy_ui_env()->connection != BUDDY_PROVISIONING;
+    bool show = task && !ag.alert_dismissed[0];
     const buddy_codex_t *agent = app == BUDDY_APP_CLAUDE ? agents[0] : agents[1];
     bool banner = show && !agent->can_focus;
     char asked[40] = "";

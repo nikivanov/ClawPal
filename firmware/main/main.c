@@ -8,16 +8,10 @@
 #include "board.h"
 #include "buddy_model.h"
 #include "buddy_network.h"
-#include "buddy_demo_feed.h"
-
-#ifndef CLAWPAL_USB_LINK
-#define CLAWPAL_USB_LINK 0
-#endif
 #include "buddy_ui.h"
 #include "buddy_display_power.h"
 #include "buddy_weather.h"
 #include "buddy_settings.h"
-#include "buddy_update.h"
 #include "buddy_plugin_host.h"
 #include "esp_app_desc.h"
 #include "esp_err.h"
@@ -32,15 +26,11 @@
 
 static const char *TAG = "buddyos";
 
-typedef enum { EVENT_STATE, EVENT_STATS, EVENT_CONFIRM } event_kind_t;
+typedef enum { EVENT_STATE, EVENT_STATS } event_kind_t;
 typedef struct {
     event_kind_t kind;
     union {
         buddy_stats_t stats;
-        struct {
-            buddy_confirm_action_t action;
-            char detail[BUDDY_CONFIRM_DETAIL_SIZE];
-        } confirm;
         struct {
             buddy_connection_state_t state;
             char ssid[33];
@@ -67,30 +57,11 @@ static void on_state(buddy_connection_state_t state, const char *ssid,
 
 static void on_stats(const buddy_stats_t *stats)
 {
-    /* A stats event is several kilobytes; it stays off the httpd task's stack, the only caller
-     * (the demo feed's task instead, in a --demo-feed build). */
+    /* A stats event is several kilobytes; it stays off the httpd task's stack, the only caller. */
     static ui_event_t event;
     event.kind = EVENT_STATS;
     event.data.stats = *stats;
     xQueueSend(ui_events, &event, 0);
-}
-
-static void on_confirm(buddy_confirm_action_t action, const char *detail)
-{
-    /* Dropped prompts are harmless: the companion repeats the request while it waits. */
-    ui_event_t event = {.kind = EVENT_CONFIRM};
-    event.data.confirm.action = action;
-    strlcpy(event.data.confirm.detail, detail ? detail : "", sizeof(event.data.confirm.detail));
-    xQueueSend(ui_events, &event, 0);
-}
-
-/* Runs on the HTTP task during a Wi-Fi install. Progress may skip a frame rather than slow
- * the upload; the final stages wait for the display. */
-static void on_install(buddy_install_stage_t stage, uint32_t received, uint32_t total)
-{
-    if (!board_lvgl_lock(stage == BUDDY_INSTALL_RECEIVING ? 20 : 1000)) return;
-    buddy_ui_set_install(stage, received, total);
-    board_lvgl_unlock();
 }
 
 static void update_clock(void)
@@ -128,7 +99,6 @@ static void update_clock(void)
 void app_main(void)
 {
     ESP_LOGI(TAG, "ClawPal %s starting", esp_app_get_description()->version);
-    buddy_update_boot_guard();
     esp_err_t err = nvs_flash_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "NVS init failed (%s); preserving provisioned settings", esp_err_to_name(err));
@@ -150,19 +120,11 @@ void app_main(void)
     board_lvgl_lock(-1);
     buddy_ui_init();
     buddy_ui_set_music_control_callback(buddy_network_music_control);
-    buddy_ui_set_confirm_callback(buddy_network_confirm_result);
-    buddy_update_set_progress_callback(on_install);
-    buddy_ui_set_connection(BUDDY_WIFI_CONNECTING, "", "", BT(BT_STARTING_WI_FI));
+    buddy_ui_set_connection(BUDDY_PC_OFFLINE, "", "", BT(BT_WAITING_FOR_YOUR_PC));
     update_clock();
     board_lvgl_unlock();
 
-    const buddy_network_callbacks_t callbacks = {.on_state = on_state, .on_stats = on_stats, .on_confirm = on_confirm};
-#if CLAWPAL_DEMO_FEED
-    /* No Wi-Fi at all: made-up PC data stands in for the companion, and its timestamps set the
-     * clock. Internet time and weather need the network stack, so they stay off too. */
-    err = buddy_demo_feed_start(&callbacks);
-    if (err != ESP_OK) ESP_LOGE(TAG, "Demo feed startup failed: %s", esp_err_to_name(err));
-#else
+    const buddy_network_callbacks_t callbacks = {.on_state = on_state, .on_stats = on_stats};
     err = buddy_network_start(&callbacks);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Network startup failed: %s", esp_err_to_name(err));
@@ -172,20 +134,18 @@ void app_main(void)
     esp_sntp_setservername(0, "pool.ntp.org");
     esp_sntp_setservername(1, "time.cloudflare.com");
     esp_sntp_init();
-    /* Over the USB link the display's own Wi-Fi (the Wi-Fi app) brings time and weather. */
+    /* The display's own Wi-Fi (the Wi-Fi app) brings time and weather. */
     if (err == ESP_OK) {
         esp_err_t weather_error = buddy_weather_start();
         if (weather_error != ESP_OK)
             ESP_LOGW(TAG, "Weather startup failed: %s", esp_err_to_name(weather_error));
     }
-#endif
 
     int64_t last_clock_us = 0;
     int64_t last_log_us = 0;
     /* Off the main task's stack, which the UI's own calls need. */
     static ui_event_t event;
     for (;;) {
-        if (err == ESP_OK) buddy_update_boot_ready();
         bool received = xQueueReceive(ui_events, &event, pdMS_TO_TICKS(100)) == pdTRUE;
         int64_t now_us = esp_timer_get_time();
         if (received && event.kind == EVENT_STATS) {
@@ -203,8 +163,6 @@ void app_main(void)
             if (received && event.kind == EVENT_STATE) {
                 buddy_ui_set_connection(event.data.connection.state,
                     event.data.connection.ssid, event.data.connection.ip, event.data.connection.detail);
-            } else if (received && event.kind == EVENT_CONFIRM) {
-                buddy_ui_request_confirmation(event.data.confirm.action, event.data.confirm.detail);
             } else if (received) {
                 buddy_ui_update_stats(&event.data.stats);
                 if (last_log_us == 0 || now_us - last_log_us >= 60000000) {
@@ -220,19 +178,15 @@ void app_main(void)
             }
             board_lvgl_unlock();
         }
-        /* The companion's read-back lands well inside the delay. Never restart an image
-         * that is still pending verification, or during an approval or install. */
-        if (restart_requested_us && now_us - restart_requested_us >= 3000000 && buddy_update_boot_confirmed()) {
+        /* The PC's read-back of the saved settings lands well inside the delay. */
+        if (restart_requested_us && now_us - restart_requested_us >= 3000000) {
             board_lvgl_lock(-1);
-            bool safe = buddy_ui_restart_safe();
-            if (safe) buddy_ui_begin_restart();
+            buddy_ui_begin_restart();
             board_lvgl_unlock();
-            if (safe) {
-                ESP_LOGI(TAG, "Restarting to apply a new look");
-                vTaskDelay(pdMS_TO_TICKS(BUDDY_UI_RESTART_FADE_MS + 200));
-                board_set_backlight(false);
-                esp_restart();
-            }
+            ESP_LOGI(TAG, "Restarting to apply a new look");
+            vTaskDelay(pdMS_TO_TICKS(BUDDY_UI_RESTART_FADE_MS + 200));
+            board_set_backlight(false);
+            esp_restart();
         }
     }
 }

@@ -3,8 +3,7 @@
 #include <stdint.h>
 #include "esp_err.h"
 
-/* The PC's link over the USB port (USB-Serial-JTAG), for `build-firmware.py --usb-link` builds. It
- * is only a transport: each channel the PC opens becomes a loopback TCP connection to this display's
+/* The PC's link over the USB port (USB-Serial-JTAG), its only way in. It is only a transport: each channel the PC opens becomes a loopback TCP connection to this display's
  * own HTTP server on `tcp_port`, so every handler stays as it is over Wi-Fi. Frames: buddy_usb_frame.h.
  * The console must not use the USB port in these builds (firmware/usb-link.defaults moves it to UART0). */
 esp_err_t buddy_usb_link_start(uint16_t tcp_port);

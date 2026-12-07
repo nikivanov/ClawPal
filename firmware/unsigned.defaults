@@ -1,5 +1,0 @@
-# Applied on top of a board's defaults by `scripts/build-firmware.py --unsigned`, for
-# displays that are only ever (re)flashed over USB. Turns off signed app updates, so the
-# firmware starts without a signature block -- and installs Wi-Fi updates without checking
-# any signature. Never used for releases.
-CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT=n

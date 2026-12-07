@@ -5,6 +5,10 @@ built-in apps, with LVGL for its screen. It keeps running without the PC. This g
 from nothing to a plugin on your display in about fifteen minutes. [PLUGINS.md](PLUGINS.md)
 explains how it all works; [API.md](../plugins/sdk/API.md) lists what a plugin may call.
 
+> **In this Linux fork, installing on the display from the PC isn't available yet.** `plugin.py run`,
+> `install`, `list` and `remove` went through the Windows PC app's pairing, which the fork removed; doing it over
+> USB is still to come (TODO.md). Making and building a plugin (steps 1 and 2, and `plugin.py build`) works.
+
 ## 1. Get the tools
 
 1. **The SDK.** Download `clawpal-plugin-sdk-<version>.zip` from a ClawPal release and unzip it,
@@ -14,8 +18,7 @@ explains how it all works; [API.md](../plugins/sdk/API.md) lists what a plugin m
    the compiler with `python idf_tools.py install xtensa-esp-elf` from an ESP-IDF 5.5.2 checkout.
    `plugin.py` looks for `xtensa-esp32s3-elf-gcc` on `PATH`, in `IDF_TOOLS_PATH` and in
    `~/.espressif`. Set `CLAWPAL_XTENSA_GCC` to its full path if it is somewhere else.
-4. **A ClawPal display paired with the ClawPal PC app** on the same Windows PC, to install and
-   try your plugin.
+4. **A ClawPal display** to try your plugin on, once installing over USB exists (see the note above).
 
 ## 2. Make a plugin
 
@@ -144,6 +147,5 @@ keep that corner (from x 72, up to y 28) clear.
 
 ## 9. Share it
 
-Send the `.clawpal-plugin` file. Others install it from the PC app (**Settings > Plugins >
-Install plugin from file**) and tap Trust on their display. A plugin gallery with reviewed,
+Send the `.clawpal-plugin` file. Others install it on their display and tap Trust there. A plugin gallery with reviewed,
 signed plugins is planned. Signed plugins install as **verified** and need no Trust tap.

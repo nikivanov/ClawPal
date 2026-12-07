@@ -1,9 +1,9 @@
 """Turn simulator frames into PNGs and one review page. Python 3.10+, stdlib only.
 
 Usage: python tests/simulator/contact_sheet.py [--baseline DIR]
-Reads .sim-output/<profile>/frames/<theme>/*.ppm and writes PNGs beside them plus
-.sim-output/contact-sheet.html (scenes down, profile x theme across). With --baseline,
-frames of the crab theme must match DIR/<profile>/<scene>.ppm byte for byte.
+Reads .sim-output/frames/<theme>/*.ppm and writes PNGs beside them plus
+.sim-output/contact-sheet.html (scenes down, themes across). With --baseline,
+frames of the crab theme must match DIR/<scene>.ppm byte for byte.
 """
 import argparse, html, pathlib, struct, sys, zlib
 
@@ -35,23 +35,22 @@ def main():
     parser.add_argument("--baseline", type=pathlib.Path)
     args = parser.parse_args()
     columns, scenes, mismatches = [], set(), []
-    for profile in sorted(p for p in OUT.iterdir() if p.is_dir() and (p / "frames").is_dir()):
-        for theme in sorted(t for t in (profile / "frames").iterdir() if t.is_dir()):
-            frames = sorted(theme.glob("*.ppm"))
-            if not frames: continue
-            columns.append((profile.name, theme.name, theme))
-            for frame in frames:
-                scenes.add(frame.stem)
-                write_png(frame.with_suffix(".png"), *read_ppm(frame))
-                if args.baseline and theme.name == "crab":
-                    expected = args.baseline / profile.name / frame.name
-                    if expected.exists() and expected.read_bytes() != frame.read_bytes(): mismatches.append(f"{profile.name}/{frame.stem}")
+    for theme in sorted(t for t in (OUT / "frames").iterdir() if t.is_dir()):
+        frames = sorted(theme.glob("*.ppm"))
+        if not frames: continue
+        columns.append((theme.name, theme))
+        for frame in frames:
+            scenes.add(frame.stem)
+            write_png(frame.with_suffix(".png"), *read_ppm(frame))
+            if args.baseline and theme.name == "crab":
+                expected = args.baseline / frame.name
+                if expected.exists() and expected.read_bytes() != frame.read_bytes(): mismatches.append(frame.stem)
     cells = lambda scene: "".join(
         f'<td><img loading="lazy" src="{(t / (scene + ".png")).relative_to(OUT).as_posix()}"></td>' if (t / (scene + ".png")).exists() else "<td></td>"
-        for _, _, t in columns)
+        for _, t in columns)
     page = ["<!doctype html><meta charset=utf-8><title>ClawPal frames</title>",
             "<style>body{background:#222;color:#ddd;font:14px sans-serif}td{vertical-align:top;padding:6px}img{max-width:400px;display:block}</style><table>",
-            "<tr><th></th>" + "".join(f"<th>{html.escape(p)} · {html.escape(t)}</th>" for p, t, _ in columns) + "</tr>"]
+            "<tr><th></th>" + "".join(f"<th>{html.escape(t)}</th>" for t, _ in columns) + "</tr>"]
     page += [f"<tr><th>{html.escape(s)}</th>{cells(s)}</tr>" for s in sorted(scenes)]
     (OUT / "contact-sheet.html").write_text("\n".join(page + ["</table>"]), encoding="utf-8")
     print(f"{len(columns)} columns, {len(scenes)} scenes: {OUT / 'contact-sheet.html'}")
