@@ -55,6 +55,24 @@ static bool key_settings(const char *apps_off, const char *home_order, const cha
     return valid;
 }
 
+/* A schema 14 payload with Home's dimming given as JSON (NULL leaves the key out). */
+static bool home_dim_settings(const char *seconds, buddy_settings_t *out)
+{
+    char field[64] = "", json[1600];
+    if (seconds) snprintf(field, sizeof(field), "\"home_dim_seconds\":%s,", seconds);
+    snprintf(json, sizeof(json),
+        "{\"schema\":14,\"apps_off\":[],\"home_order\":[],\"offline_app\":\"clock\",\"use_24h\":true,\"weather_enabled\":true,"
+        "\"city\":\"Warsaw\",\"latitude\":52.2,\"longitude\":21.0,\"timezone\":\"UTC0\",\"language\":\"en\","
+        "\"weather_fahrenheit\":false,\"dim_behavior\":1,\"dim_after_seconds\":60,\"dim_brightness\":40,%s"
+        "\"theme\":\"crab\",\"accent\":\"champagne\",\"show_version\":false,\"hide_frame\":false,"
+        "\"night_enabled\":true,\"night_start\":1,\"night_end\":10}", field);
+    cJSON *root = cJSON_Parse(json);
+    buddy_settings_t value;
+    bool valid = root && buddy_settings_parse(root, out ? out : &value);
+    cJSON_Delete(root);
+    return valid;
+}
+
 /* The parsed choices equal what the old bits and numbers said. */
 static bool keeps_choices(const buddy_settings_t *s, int enabled, const int *order, unsigned count, int offline)
 {
@@ -74,7 +92,8 @@ static bool round_trips(const buddy_settings_t *s)
     bool same = json && cJSON_IsNumber(schema) && schema->valueint == 14 && !cJSON_GetObjectItemCaseSensitive(json, "enabled_apps") &&
         buddy_settings_parse(json, &again) && !strcmp(again.apps_off, s->apps_off) && again.home_count == s->home_count &&
         !strcmp(again.offline_app, s->offline_app) && !strcmp(again.language, s->language) &&
-        again.weather_fahrenheit == s->weather_fahrenheit && again.theme == s->theme;
+        again.weather_fahrenheit == s->weather_fahrenheit && again.theme == s->theme &&
+        again.home_dim_seconds == s->home_dim_seconds;
     for (unsigned i = 0; same && i < s->home_count; ++i) same = !strcmp(again.home_order[i], s->home_order[i]);
     cJSON_Delete(json);
     return same;
@@ -148,6 +167,17 @@ static void key_settings_checks(void)
         strcat(many, "]");
         check(!key_settings(many, "[]", "\"clock\"", NULL), "more switched-off apps than the display can keep are rejected, not cut");
     }
+    /* Home's dimming: optional, five minutes when left out, 0 for never. */
+    check(home_dim_settings(NULL, &parsed) && parsed.home_dim_seconds == 300 && round_trips(&parsed),
+          "settings without home_dim_seconds dim Home after five minutes");
+    check(legacy_settings(13, 4095, (const int[]){ 0 }, 1, 1, &parsed) && parsed.home_dim_seconds == 300,
+          "settings saved by older firmware dim Home after five minutes");
+    check(home_dim_settings("0", &parsed) && parsed.home_dim_seconds == 0 && round_trips(&parsed), "0 never dims Home");
+    check(home_dim_settings("600", &parsed) && parsed.home_dim_seconds == 600 && round_trips(&parsed), "Home's delay is kept");
+    check(home_dim_settings("15", NULL) && home_dim_settings("3600", NULL), "Home's delay runs from 15 seconds to an hour");
+    check(!home_dim_settings("14", NULL) && !home_dim_settings("3601", NULL) && !home_dim_settings("-1", NULL) &&
+          !home_dim_settings("60.5", NULL) && !home_dim_settings("\"300\"", NULL) && !home_dim_settings("null", NULL),
+          "a delay out of range or not a whole number is rejected");
     {
         /* A schema 14 payload without its app fields is not mistaken for an old one. */
         cJSON *json = cJSON_Parse("{\"schema\":14,\"enabled_apps\":4095,\"home_order\":[0],\"use_24h\":true,\"weather_enabled\":true,"

@@ -12,6 +12,11 @@
  * later is on without another schema. Older settings, including those saved by earlier firmware,
  * still parse, with every choice kept. */
 #define BUDDY_SETTINGS_SCHEMA 14
+/* Home dims to its darkest after this long untouched (`home_dim_seconds`, 0 never). The key is optional in
+ * schema 14: a record without it, from earlier firmware or a PC app that doesn't know it, gets this default. */
+#define BUDDY_HOME_DIM_DEFAULT_SECONDS 300
+#define BUDDY_HOME_DIM_MIN_SECONDS 15
+#define BUDDY_HOME_DIM_MAX_SECONDS 3600
 #define BUDDY_HOME_SLOTS 5
 /* An app's key: 1 to 15 characters of a-z, 0-9 and _ (buddy_app_def_t.key). */
 #define BUDDY_APP_KEY_BYTES 16
@@ -30,6 +35,7 @@ typedef struct {
     uint8_t dim_behavior, dim_brightness, night_start, night_end;
     uint8_t theme, accent; /* buddy_theme_id_t and buddy_accent_id_t */
     uint16_t dim_after_seconds;
+    uint16_t home_dim_seconds; /* Home alone, untouched this long, dims to the darkest; 0 never */
     bool night_enabled;
     bool show_version; /* Home's footer names the firmware version */
     bool hide_frame; /* cased looks leave off the case: the frame around the screen and the rail along the bottom */

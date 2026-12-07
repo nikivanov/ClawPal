@@ -216,7 +216,7 @@ static void base_settings(const uint8_t *order, unsigned count)
     settings.use_24h = true;
     settings.weather_enabled = true;
     settings.weather_fahrenheit = false;
-    settings.dim_behavior = 1; settings.dim_brightness = 40; settings.dim_after_seconds = 60;
+    settings.dim_behavior = 1; settings.dim_brightness = 40; settings.dim_after_seconds = 60; settings.home_dim_seconds = 300;
     settings.night_enabled = true; settings.night_start = 1; settings.night_end = 10;
     snprintf(settings.offline_app, sizeof(settings.offline_app), "clock");
     settings.theme = sim_theme; settings.accent = sim_accent; settings.hide_frame = sim_hide_frame;

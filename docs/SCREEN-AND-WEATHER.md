@@ -6,6 +6,7 @@ Settings → Screen controls:
 - Dimming: never, only with the PC offline (default), or whenever idle.
 - Delay: 15 seconds through 60 minutes. Default: 60 seconds.
 - Dimmed brightness: 5–90%; default 40% (about 60% darker). This board has an on/off backlight, so dimming uses a black display overlay; night sleep physically switches off its backlight.
+- Home dimming (`home_dim_seconds`): while Home is the open screen, with no app, Apps menu, About page or alert over it, the display dims to its darkest (5%) after this long untouched. Default 300 seconds (5 minutes); 15 seconds to 60 minutes, or 0 for never. Other screens never dim for it. The first touch only brightens the screen, so it can't press a control no one can see. Optional in schema 14: records without it get the default. The Linux host sets it with `clawpal-linux dim MINUTES|off`.
 - Night hours: enabled by default, 01:00–10:00. Any different whole-hour pair works, including across midnight. Local display time applies. A connected PC prevents night shutoff. Touch gives at least a minute before night shutoff (the independent dim policy can dim sooner).
 - Offline app: opened once after 30 seconds without PC telemetry, or 30 seconds after the PC locks or sleeps; default Clock. A running timer postpones switching. Manual app selection while offline stays selected. Reconnection retains existing Home / opted-in Spotify / Codex / Claude behavior.
 

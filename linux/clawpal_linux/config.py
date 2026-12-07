@@ -87,6 +87,25 @@ def load_apps(path: Path = DEFAULT_PATH) -> tuple[list[str] | None, list[str] | 
     return lists[0], lists[1]
 
 
+# Home dims to its darkest after this many minutes untouched (firmware: home_dim_seconds, 15 s to an hour, 0 never).
+HOME_DIM_MAX_MINUTES = 60
+
+
+def check_home_dim(minutes: object) -> int:
+    """The minutes as a whole number the display accepts (0 is never); raises ConfigError otherwise."""
+    if isinstance(minutes, bool) or not isinstance(minutes, int) or not 0 <= minutes <= HOME_DIM_MAX_MINUTES:
+        raise ConfigError(f"Home dims after 1 to {HOME_DIM_MAX_MINUTES} whole minutes, or off")
+    return minutes
+
+
+def load_home_dim(path: Path = DEFAULT_PATH) -> int | None:
+    """Minutes before an untouched Home dims (0 never), or None when this PC leaves it to the display."""
+    try:
+        return check_home_dim(json.loads(path.read_text(encoding="utf-8"))["home_dim_minutes"])
+    except (OSError, ValueError, TypeError, KeyError, ConfigError):
+        return None
+
+
 def load_printers(path: Path = DEFAULT_PATH):
     """(alerts on, the saved Bambu printers); printers that don't check out are left out."""
     from .printers import MAX_PRINTERS, PrinterConfig, valid_access_code, valid_host, valid_serial

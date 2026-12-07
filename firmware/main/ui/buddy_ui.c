@@ -77,6 +77,9 @@ static struct {
     bool screen_dimmed, screen_off, night_hours, wake_touch_active;
     bool backlight_attempted, backlight_target_off;
     uint32_t last_touch_tick, power_tick, idle_ms, backlight_attempt_tick;
+    /* How long Home has been the open screen with nothing touched, and whether it went dark for it. */
+    uint32_t home_idle_ms;
+    bool home_dark;
     /* Opening by itself, by app number: whether it wanted the screen last frame, and an open
      * waiting for the moment the open app allows it. */
     bool auto_seen[BUDDY_APPS_MAX], auto_pending[BUDDY_APPS_MAX];
@@ -123,7 +126,7 @@ static void dismiss_startup(void)
     lv_img_cache_invalidate_src(&ui.startup_frame);
 }
 
-static buddy_settings_t view_settings = {.apps_off = "printer,pins", .offline_app = "clock", .weather_enabled = true, .dim_behavior = 1, .dim_after_seconds = 60, .dim_brightness = 40, .night_enabled = true, .night_start = 1, .night_end = 10};
+static buddy_settings_t view_settings = {.apps_off = "printer,pins", .offline_app = "clock", .weather_enabled = true, .dim_behavior = 1, .dim_after_seconds = 60, .dim_brightness = 40, .home_dim_seconds = BUDDY_HOME_DIM_DEFAULT_SECONDS, .night_enabled = true, .night_start = 1, .night_end = 10};
 
 const buddy_app_env_t *buddy_ui_env(void)
 {
@@ -264,8 +267,19 @@ static void refresh_display_power(void)
         uint32_t remaining = 3600000U - ui.idle_ms;
         ui.idle_ms += elapsed < remaining ? elapsed : remaining;
     }
+    /* Home by itself: no app, Apps menu, About page, alert or start screen over it. */
+    bool home = ui.active_app == BUDDY_APP_HOME && !ui.menu_open && !ui.startup && !ui.alert_count &&
+        !(ui.about_page && !lv_obj_has_flag(ui.about_page, LV_OBJ_FLAG_HIDDEN));
+    if (!home || touched != ui.last_touch_tick || ui.wake_touch_active) {
+        ui.home_idle_ms = 0;
+    } else {
+        uint32_t remaining = 3600000U - ui.home_idle_ms;
+        ui.home_idle_ms += elapsed < remaining ? elapsed : remaining;
+    }
     ui.last_touch_tick = touched;
+    ui.home_dark = BUDDY_HOME_DARK(home, ui.home_idle_ms, (uint32_t)view_settings.home_dim_seconds * 1000U);
     buddy_display_mode_t mode = BUDDY_POWER_MODE(connected, ui.night_hours, ui.idle_ms, view_settings.dim_behavior, (uint32_t)view_settings.dim_after_seconds * 1000U);
+    if (ui.home_dark && mode == BUDDY_DISPLAY_AWAKE) mode = BUDDY_DISPLAY_DIM;
     bool off = mode == BUDDY_DISPLAY_OFF;
     if (off != ui.screen_off && (!ui.backlight_attempted || off != ui.backlight_target_off ||
         lv_tick_elaps(ui.backlight_attempt_tick) >= BACKLIGHT_RETRY_MS)) {
@@ -277,13 +291,14 @@ static void refresh_display_power(void)
         else ESP_LOGW("display_power", "Backlight update failed: %s", esp_err_to_name(error));
     }
     ui.screen_dimmed = mode == BUDDY_DISPLAY_DIM;
-    lv_opa_t shade = off ? LV_OPA_COVER : ui.screen_dimmed ? (lv_opa_t)((100U - view_settings.dim_brightness) * 255U / 100U) : LV_OPA_TRANSP;
+    unsigned brightness = ui.home_dark ? BUDDY_DIM_DARKEST_PERCENT : view_settings.dim_brightness;
+    lv_opa_t shade = off ? LV_OPA_COVER : ui.screen_dimmed ? (lv_opa_t)((100U - brightness) * 255U / 100U) : LV_OPA_TRANSP;
     if (lv_obj_get_style_bg_opa(ui.dim_overlay, 0) != shade)
         lv_obj_set_style_bg_opa(ui.dim_overlay, shade, 0);
 
-    /* A dark screen's first press only wakes it. Retain a transparent shield
-     * through release so that press cannot trigger an unseen control. */
-    bool shield = off || ui.screen_off || ui.wake_touch_active;
+    /* A dark screen's first press only wakes it (Home at its darkest too). Retain a transparent
+     * shield through release so that press cannot trigger an unseen control. */
+    bool shield = off || ui.screen_off || ui.home_dark || ui.wake_touch_active;
     if (shield != lv_obj_has_flag(ui.dim_overlay, LV_OBJ_FLAG_CLICKABLE)) {
         if (shield) lv_obj_add_flag(ui.dim_overlay, LV_OBJ_FLAG_CLICKABLE);
         else lv_obj_clear_flag(ui.dim_overlay, LV_OBJ_FLAG_CLICKABLE);
@@ -300,10 +315,10 @@ static void wake_screen(lv_event_t *event)
     lv_event_code_t code = lv_event_get_code(event);
     if (code == LV_EVENT_PRESSED) {
         ui.wake_touch_active = true;
-        ui.idle_ms = 0;
+        ui.idle_ms = ui.home_idle_ms = 0;
     } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
         ui.wake_touch_active = false;
-        ui.idle_ms = 0;
+        ui.idle_ms = ui.home_idle_ms = 0;
         ui.power_tick = lv_tick_get();
     } else return;
     refresh_display_power();

@@ -27,3 +27,7 @@ _Static_assert(BUDDY_POWER_MODE(false,true,60000,0,60000)==BUDDY_DISPLAY_OFF, "N
 _Static_assert(BUDDY_POWER_MODE(false,false,119999,1,120000)==BUDDY_DISPLAY_AWAKE, "Custom delay is inclusive at the boundary only");
 _Static_assert(BUDDY_POWER_MODE(false,false,120000,1,120000)==BUDDY_DISPLAY_DIM, "Custom delay dims at its boundary");
 _Static_assert(BUDDY_POWER_MODE(false,true,0,2,15000)==BUDDY_DISPLAY_AWAKE, "Touch always wakes even with both policies enabled");
+_Static_assert(!BUDDY_HOME_DARK(true,299999,300000), "Home stays bright until its delay");
+_Static_assert(BUDDY_HOME_DARK(true,300000,300000), "Home goes dark at its delay");
+_Static_assert(!BUDDY_HOME_DARK(false,UINT32_MAX,300000), "Other screens never go dark");
+_Static_assert(!BUDDY_HOME_DARK(true,UINT32_MAX,0), "A zero delay switches Home dimming off");

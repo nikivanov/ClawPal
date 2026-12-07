@@ -56,5 +56,34 @@ class AppsTests(unittest.TestCase):
             self.assertEqual((saved["apps_off"], saved["home_order"]), (["codex"], ["pc_monitor", "claude", "music", "clock"]))
 
 
+class HomeDimTests(unittest.TestCase):
+    def test_command_saves_minutes_and_sync_sends_seconds(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "linux.json"
+            path.write_text(json.dumps({"token": "ab" * 32}))
+            self.assertIsNone(config.load_home_dim(path))
+            self.assertIn("as the display has it", cli(path, "dim").stdout)
+            with mock.patch.object(host, "host_clock", side_effect=dict):  # a fresh dict each call
+                self.assertEqual(host.wanted_settings(path), {})  # left to the display: nothing sent
+                self.assertEqual(cli(path, "dim", "10").returncode, 0)
+                self.assertEqual(config.load_home_dim(path), 10)
+                self.assertEqual(host.wanted_settings(path), {"home_dim_seconds": 600})
+                self.assertEqual(cli(path, "dim", "off").returncode, 0)
+                self.assertEqual(host.wanted_settings(path), {"home_dim_seconds": 0})
+                self.assertIn("never", cli(path, "dim").stdout)
+                self.assertEqual(cli(path, "dim", "default").returncode, 0)
+                self.assertEqual(host.wanted_settings(path), {})
+            self.assertEqual(json.loads(path.read_text())["token"], "ab" * 32)
+            for refused in ("0", "61", "-1", "2.5", "soon"):
+                self.assertNotEqual(cli(path, "dim", refused).returncode, 0, refused)
+
+    def test_a_bad_value_in_the_file_is_left_to_the_display(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "linux.json"
+            for value in (61, -1, 2.5, "5", True, None):
+                path.write_text(json.dumps({"home_dim_minutes": value}))
+                self.assertIsNone(config.load_home_dim(path), value)
+
+
 if __name__ == "__main__":
     unittest.main()

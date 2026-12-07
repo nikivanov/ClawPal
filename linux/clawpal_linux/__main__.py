@@ -9,6 +9,7 @@ place saved with the `location` command.
     python -m clawpal_linux location                 (show the saved place)
     python -m clawpal_linux claude connect           (Claude Code's hooks and status line feed the Claude app)
     python -m clawpal_linux claude disconnect | status | limits on|off
+    python -m clawpal_linux dim 5 | off | default    (Home dims to the darkest after 5 minutes untouched)
     python -m clawpal_linux printer find | add NAME HOST SERIAL | list | remove NAME | alerts on|off
 """
 from __future__ import annotations
@@ -49,8 +50,8 @@ ART_RETRY_S = 30
 
 
 def wanted_settings(config_path: Path) -> dict[str, object]:
-    """What the display's settings should say: this PC's clock, the saved place, and Home's apps and the
-    apps switched off when they are set here."""
+    """What the display's settings should say: this PC's clock, the saved place, and Home's apps, the
+    apps switched off and Home's dimming when they are set here."""
     wanted = host_clock()
     place = host_config.load_location(config_path)
     if place:
@@ -60,6 +61,9 @@ def wanted_settings(config_path: Path) -> dict[str, object]:
         wanted["home_order"] = home_order
     if apps_off is not None:
         wanted["apps_off"] = apps_off
+    home_dim = host_config.load_home_dim(config_path)
+    if home_dim is not None:
+        wanted["home_dim_seconds"] = home_dim * 60
     return wanted
 
 
@@ -344,6 +348,34 @@ def apps_command(args: argparse.Namespace) -> None:
           "The running host gives it to the display within a minute.")
 
 
+def dim_command(args: argparse.Namespace) -> None:
+    """`dim`: how long Home waits untouched before it dims to the darkest, kept here and given to the display."""
+    if args.minutes is None:
+        minutes = host_config.load_home_dim(args.config)
+        print("Home dims: " + ("as the display has it (5 minutes unless changed)" if minutes is None else
+                               "never" if minutes == 0 else f"after {minutes} minute{'s' if minutes != 1 else ''} untouched"))
+        return
+    value = args.minutes.strip().lower()
+    if value in ("off", "never"):
+        minutes = 0
+    elif value == "default":
+        minutes = None
+    else:
+        try:
+            minutes = int(value)
+        except ValueError:
+            raise host_config.ConfigError(f"Not a number of minutes: {args.minutes}") from None
+        if minutes == 0:
+            raise host_config.ConfigError("Use 'dim off' to stop Home dimming")
+        host_config.check_home_dim(minutes)
+    host_config.save_value("home_dim_minutes", minutes, args.config)
+    if minutes is None:
+        print("Home's dimming is left to the display; it keeps what it was last given (5 minutes on a new display).")
+    else:
+        print(("Home won't dim" if minutes == 0 else f"Home dims after {minutes} minute{'s' if minutes != 1 else ''} untouched")
+              + ". The running host gives it to the display within a minute.")
+
+
 def printer_command(args: argparse.Namespace) -> None:
     """`printer`: Bambu Lab printers on this network, read-only (clawpal_linux/printers.py)."""
     alerts, printers = host_config.load_printers(args.config)
@@ -469,6 +501,9 @@ def main() -> None:
     apps = commands.add_parser("apps", help="switch apps off (or back on) everywhere on the display")
     apps.add_argument("action", nargs="?", choices=["off", "on"])
     apps.add_argument("keys", nargs="*", metavar="APP")
+    dim = commands.add_parser("dim", help="dim Home to the darkest after MINUTES untouched (default 5)")
+    dim.add_argument("minutes", nargs="?", metavar="MINUTES|off|default",
+                     help=f"1 to {host_config.HOME_DIM_MAX_MINUTES}; off never dims; default leaves it to the display")
     printer = commands.add_parser("printer", help="Bambu Lab printers for the Printer app (read-only)")
     printer.add_argument("action", choices=["find", "add", "list", "remove", "alerts", "camera"])
     printer.add_argument("args", nargs="*", help="add: NAME HOST SERIAL; remove: NAME; alerts: on|off")
@@ -485,6 +520,12 @@ def main() -> None:
             sys.exit(f"apps {args.action} needs at least one app")
         try:
             apps_command(args)
+        except host_config.ConfigError as error:
+            sys.exit(str(error))
+        return
+    if args.command == "dim":
+        try:
+            dim_command(args)
         except host_config.ConfigError as error:
             sys.exit(str(error))
         return

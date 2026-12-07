@@ -33,6 +33,17 @@ scripts/start.sh location              # show the saved place
 `--pick N` takes a result without asking, `--coordinates LAT LON` skips the search and `--clear`
 forgets the place. The running host gives a new place to the display within a minute.
 
+When Home is the open screen and nothing touches the display for 5 minutes, Home dims to the darkest the
+display goes; the first touch only brightens it again. Other screens (PC Monitor, Claude, the open app)
+never dim for it. Change the wait here:
+
+```sh
+scripts/start.sh dim 10                # Home dims after 10 minutes untouched (1 to 60)
+scripts/start.sh dim off               # Home never dims
+scripts/start.sh dim default           # leave it to the display (5 minutes unless changed)
+scripts/start.sh dim                   # show what is set
+```
+
 The display's log goes to its UART port, not the USB port.
 
 ## Running on the PC instead of the devcontainer

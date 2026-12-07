@@ -24,7 +24,7 @@ it up from the screen; there is no setup hotspot and no Wi-Fi endpoint.
 ## Display settings
 
 `GET /settings` and `POST /settings` carry the display's settings as one JSON record with a `schema` number (14).
-Settings include dim behaviour, delay and brightness, night enabled/start/end, the offline app, `apps_off`,
+Settings include dim behaviour, delay and brightness, Home's dim delay (`home_dim_seconds`, optional, default 300), night enabled/start/end, the offline app, `apps_off`,
 `home_order`, `use_24h`, `weather_enabled`, city, latitude, longitude and the POSIX time zone. Schema 14 names apps by
 key: `apps_off` lists the keys of the apps switched off, and `home_order` and `offline_app` hold keys too. An app the
 record doesn't mention is on, so a new app needs no schema change, and keys a display doesn't know are kept. Records

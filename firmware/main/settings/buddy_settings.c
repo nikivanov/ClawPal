@@ -119,7 +119,7 @@ bool buddy_settings_parse(const cJSON *json, buddy_settings_t *out)
         if (!strchr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+,.:/<>-", *p)) return false;
     buddy_settings_t value = {.use_24h = cJSON_IsTrue(hours),
         .weather_enabled = cJSON_IsTrue(weather), .latitude = lat->valuedouble, .longitude = lon->valuedouble,
-        .dim_behavior = 1, .dim_after_seconds = 60, .dim_brightness = 40,
+        .dim_behavior = 1, .dim_after_seconds = 60, .dim_brightness = 40, .home_dim_seconds = BUDDY_HOME_DIM_DEFAULT_SECONDS,
         .night_enabled = true, .night_start = 1, .night_end = 10};
     if (!(schema->valueint >= 14 ? parse_apps(json, &value) : parse_legacy_apps(json, schema->valueint, &value))) return false;
     if (schema->valueint >= 3) {
@@ -130,6 +130,13 @@ bool buddy_settings_parse(const cJSON *json, buddy_settings_t *out)
             !integer(json,"night_end",0,23,&end) || start == end || !cJSON_IsBool(night)) return false;
         value.dim_behavior=behavior; value.dim_after_seconds=delay; value.dim_brightness=brightness;
         value.night_enabled=cJSON_IsTrue(night); value.night_start=start; value.night_end=end;
+    }
+    /* Optional: present, it must be 0 (never) or a delay the display can keep. */
+    if (cJSON_GetObjectItemCaseSensitive(json, "home_dim_seconds")) {
+        int home_dim;
+        if (!integer(json, "home_dim_seconds", 0, BUDDY_HOME_DIM_MAX_SECONDS, &home_dim) ||
+            (home_dim && home_dim < BUDDY_HOME_DIM_MIN_SECONDS)) return false;
+        value.home_dim_seconds = (uint16_t)home_dim;
     }
     strcpy(value.language,"en");
     if(schema->valueint>=4){
@@ -189,6 +196,7 @@ cJSON *buddy_settings_json(const buddy_settings_t *s)
     cJSON_AddNumberToObject(json, "dim_behavior", s->dim_behavior);
     cJSON_AddNumberToObject(json, "dim_after_seconds", s->dim_after_seconds);
     cJSON_AddNumberToObject(json, "dim_brightness", s->dim_brightness);
+    cJSON_AddNumberToObject(json, "home_dim_seconds", s->home_dim_seconds);
     cJSON_AddBoolToObject(json, "night_enabled", s->night_enabled);
     cJSON_AddNumberToObject(json, "night_start", s->night_start);
     cJSON_AddNumberToObject(json, "night_end", s->night_end);
@@ -251,7 +259,7 @@ static esp_err_t load_settings(void)
     current = (buddy_settings_t){.revision = 1, .home_count = 5,
         .home_order = {"pc_monitor", "codex", "claude", "music", "clock"}, .offline_app = "clock", .use_24h = true, .weather_enabled = true,
         .language = "en", .city = "Weather", .timezone = "UTC0", .dim_behavior = 1, .dim_after_seconds = 60,
-        .dim_brightness = 40, .night_enabled = true, .night_start = 1, .night_end = 10};
+        .dim_brightness = 40, .home_dim_seconds = BUDDY_HOME_DIM_DEFAULT_SECONDS, .night_enabled = true, .night_start = 1, .night_end = 10};
     nvs_handle_t nvs;
     esp_err_t result = nvs_open("buddy", NVS_READONLY, &nvs);
     if (result == ESP_ERR_NVS_NOT_FOUND) return ESP_OK;
