@@ -238,7 +238,10 @@ class SettingsError(Exception):
 
 
 def hook_command(flag: str) -> str:
-    return f"/usr/bin/env python3 {shlex.quote(str(Path(__file__).resolve()))} {flag}"
+    # ~/.claude is often shared with devcontainers that don't have this checkout. There, python3 can't open
+    # the script and exits 2, which Claude Code treats as "block". So a missing script succeeds silently.
+    script = shlex.quote(str(Path(__file__).resolve()))
+    return f"test ! -f {script} || /usr/bin/env python3 {script} {flag}"
 
 
 def _load_settings(path: Path) -> tuple[str, dict]:
